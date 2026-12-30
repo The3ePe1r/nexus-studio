@@ -4,6 +4,7 @@ import { clamp, type Point } from './workspace'
 export const navigatorWidth = 248
 export const gutter = 16
 export type ExplorerState = {
+  stars: string[]
   path: string
   tree: boolean
   collapsed: boolean
@@ -59,8 +60,10 @@ export function readExplorer(
   } catch {
     /* Ignore obsolete preferences. */
   }
+  const allowed = new Set(index.get('')!.descendants)
   const atSource = active?.startsWith('src/') && index.has('src')
   return {
+    stars: Array.isArray(pref.stars) ? [...new Set(pref.stars.filter((p) => allowed.has(p)))] : [],
     path: typeof pref.path === 'string' && index.has(pref.path) ? pref.path : atSource ? 'src' : '',
     tree: pref.tree === true,
     collapsed: pref.collapsed === true,

@@ -39,5 +39,24 @@ export function routes(board: Board, graph: Graph) {
       })
     }
   }
+  // Distribute endpoints on each edge. Callers on opposite sides have
+  // independent lanes, including when a module both imports and exports.
+  const sides = new Map<string, { point: Point; peerY: number; owner: Pane }[]>()
+  function register(owner: Pane, point: Point, peer: Pane) {
+    const key = owner.id + (point.x === owner.x ? '-left' : '-right')
+    if (!sides.has(key)) sides.set(key, [])
+    sides.get(key)!.push({ point, peerY: peer.y + heightOf(peer, z) / 2, owner })
+  }
+  for (const r of result) {
+    register(r.a, r.start, r.b)
+    register(r.b, r.end, r.a)
+  }
+  for (const side of sides.values()) {
+    side
+      .sort((a, b) => a.peerY - b.peerY)
+      .forEach(({ point, owner }, i) => {
+        point.y = owner.y + (heightOf(owner, z) * (i + 1)) / (side.length + 1)
+      })
+  }
   return result
 }

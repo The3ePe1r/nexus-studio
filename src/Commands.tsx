@@ -61,7 +61,8 @@ export function SearchBox({
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') items[selected]?.action()
-          if (e.key.startsWith('Arrow') && items.length) {
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
+            e.preventDefault()
             const i = clamp(selected + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1)
             setSelected(i)
             document.getElementById('r' + i)?.scrollIntoView({ block: 'nearest' })
@@ -85,6 +86,16 @@ export function SearchBox({
       </div>
     </Dialog>
   )
+}
+function cloneBoard(original: Layout['boards'][number], name: string) {
+  const ids = new Map(original.panes.map((p) => [p.id, crypto.randomUUID()]))
+  return {
+    ...original,
+    name,
+    panes: original.panes.map((p) => ({ ...p, id: ids.get(p.id)! })),
+    active: ids.get(original.active) ?? '',
+    closed: [],
+  }
 }
 export function SpaceForm({
   layout,
@@ -113,7 +124,7 @@ export function SpaceForm({
         boards: [
           ...layout.boards,
           copy
-            ? { ...layout.boards[layout.index], name: name.trim() }
+            ? cloneBoard(layout.boards[layout.index], name.trim())
             : board(name.trim(), [], innerWidth, innerHeight),
         ],
       })

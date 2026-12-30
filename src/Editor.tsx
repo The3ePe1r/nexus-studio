@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useImperativeHandle, type Ref } from 'react'
-import { EditorState, Transaction, Annotation } from '@codemirror/state'
+import { EditorState, Transaction, Annotation, StateEffect } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -24,6 +24,11 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { searchKeymap } from '@codemirror/search'
 import { isScript, type Query } from '../core/model'
+import { sourceOffset } from '../core/navigation'
+export type ViewCache = Map<
+  string,
+  { state: EditorState; path: string; scroll: ReturnType<EditorView['scrollSnapshot']> }
+>
 const sync = Annotation.define<boolean>()
 const style = HighlightStyle.define([
   {
@@ -50,6 +55,8 @@ const style = HighlightStyle.define([
 ])
 export type EditorHandle = { jump: (line: number, offset?: number) => void; focus: () => void }
 type Props = {
+  id: string
+  cache: ViewCache
   ref: Ref<EditorHandle>
   path: string
   text: string
@@ -75,7 +82,7 @@ export function Editor(props: Props) {
   }
   useImperativeHandle(props.ref, () => ({ jump, focus: () => view.current?.focus() }))
   useLayoutEffect(() => {
-    const { path, text } = latest.current
+    const { path, text, id, cache } = latest.current
     const lang = isScript(path)
       ? javascript({ jsx: path.endsWith('x'), typescript: /\.tsx?$/.test(path) })
       : path.endsWith('.json')
@@ -86,81 +93,98 @@ export function Editor(props: Props) {
     const complete = async (c: CompletionContext) => {
       const word = c.matchBefore(/[\w$]*/)
       if (!word || (!c.explicit && !word.text && !c.matchBefore(/\.$/))) return null
-      const names = await latest.current.complete({ type: 'complete', path, pos: c.pos })
+      const names = await latest.current.complete({
+        type: 'complete',
+        path,
+        pos: sourceOffset(latest.current.text, c.pos),
+      })
       return { from: word.from, options: names.map((label) => ({ label })), validFor: /^[\w$]*$/ }
     }
     const go = (type: 'references' | 'definition') => (v: EditorView) => {
-      latest.current.navigate({ type, path, pos: v.state.selection.main.head })
+      latest.current.navigate({
+        type,
+        path,
+        pos: sourceOffset(latest.current.text, v.state.selection.main.head),
+      })
       return true
     }
+    const extensions = [
+      lineNumbers(),
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      drawSelection(),
+      history(),
+      bracketMatching(),
+      indentOnInput(),
+      closeBrackets(),
+      lang,
+      syntaxHighlighting(style),
+      EditorView.contentAttributes.of({ 'aria-label': 'Edit ' + path, spellcheck: 'false' }),
+      EditorState.tabSize.of(2),
+      autocompletion(isScript(path) ? { override: [complete] } : {}),
+      keymap.of([
+        { key: 'F12', run: go('definition') },
+        { key: 'Shift-F12', run: go('references') },
+        ...completionKeymap,
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        indentWithTab,
+      ]),
+      EditorView.updateListener.of((u) => {
+        const cur = latest.current
+        let raw = cur.text
+        if (u.docChanged && !u.transactions.some((tr) => tr.annotation(sync))) {
+          const value = u.state.doc.toString()
+          if (!cur.text.includes('\r')) raw = value
+          else {
+            // CodeMirror uses LF internally. Preserve original bytes outside edited ranges.
+            const crlf = [...cur.text.matchAll(/\r\n/g)].map((m, i) => m.index - i)
+            const offset = (pos: number) => pos + crlf.filter((at) => at < pos).length
+            let mapped = '',
+              last = 0
+            const eol = crlf.length ? '\r\n' : '\r'
+            u.changes.iterChanges((from, to, _a, _b, inserted) => {
+              mapped +=
+                cur.text.slice(last, offset(from)) + inserted.sliceString(0, inserted.length, eol)
+              last = offset(to)
+            })
+            raw = mapped + cur.text.slice(last)
+          }
+          cur.onChange(raw)
+        }
+        if (u.view.hasFocus && (u.selectionSet || u.focusChanged || u.docChanged)) {
+          const pos = u.state.selection.main.head,
+            l = u.state.doc.lineAt(pos)
+          cur.onCursor(l.number, pos - l.from + 1, sourceOffset(raw, pos))
+        }
+      }),
+    ]
+    // A view can be temporarily absent at semantic zoom levels, or outside the
+    // viewport. Never restore an older document over edits in another view.
+    const cached = cache.get(id)
+    cache.delete(id)
+    const reuse = cached?.path === path && cached.state.doc.toString() === text.replace(/\r\n?/g, '\n')
+    const state = reuse
+      ? cached.state.update({ effects: StateEffect.reconfigure.of(extensions) }).state
+      : EditorState.create({ doc: text, extensions })
     const v = new EditorView({
       parent: container.current!,
-      state: EditorState.create({
-        doc: text,
-        extensions: [
-          lineNumbers(),
-          highlightActiveLine(),
-          highlightActiveLineGutter(),
-          drawSelection(),
-          history(),
-          bracketMatching(),
-          indentOnInput(),
-          closeBrackets(),
-          lang,
-          syntaxHighlighting(style),
-          EditorView.contentAttributes.of({ 'aria-label': 'Edit ' + path, spellcheck: 'false' }),
-          EditorState.tabSize.of(2),
-          autocompletion(isScript(path) ? { override: [complete] } : {}),
-          keymap.of([
-            { key: 'F12', run: go('definition') },
-            { key: 'Shift-F12', run: go('references') },
-            ...completionKeymap,
-            ...closeBracketsKeymap,
-            ...defaultKeymap,
-            ...searchKeymap,
-            ...historyKeymap,
-            indentWithTab,
-          ]),
-          EditorView.updateListener.of((u) => {
-            const cur = latest.current
-            if (u.docChanged && !u.transactions.some((tr) => tr.annotation(sync))) {
-              const value = u.state.doc.toString()
-              if (!cur.text.includes('\r')) cur.onChange(value)
-              else {
-                // CodeMirror uses LF internally. Preserve original bytes outside edited ranges.
-                const crlf = [...cur.text.matchAll(/\r\n/g)].map((m, i) => m.index - i)
-                const offset = (pos: number) => pos + crlf.filter((at) => at < pos).length
-                let mapped = '',
-                  last = 0
-                const eol = crlf.length ? '\r\n' : '\r'
-                u.changes.iterChanges((from, to, _a, _b, inserted) => {
-                  mapped +=
-                    cur.text.slice(last, offset(from)) + inserted.sliceString(0, inserted.length, eol)
-                  last = offset(to)
-                })
-                cur.onChange(mapped + cur.text.slice(last))
-              }
-            }
-            if (u.view.hasFocus && (u.selectionSet || u.focusChanged || u.docChanged)) {
-              const pos = u.state.selection.main.head,
-                l = u.state.doc.lineAt(pos)
-              cur.onCursor(
-                l.number,
-                pos - l.from + 1,
-                pos + (cur.text.includes('\r\n') ? l.number - 1 : 0),
-              )
-            }
-          }),
-        ],
-      }),
+      state,
+      scrollTo: reuse ? cached.scroll : undefined,
     })
     view.current = v
-    jump(latest.current.line ?? 1, undefined, false)
+    if (!reuse) jump(latest.current.line ?? 1, undefined, false)
     return () => {
+      // Retain undo, selection and scroll but release UI listeners, tooltips and language services.
+      const state = v.state.update({ effects: StateEffect.reconfigure.of([history()]) }).state
+      cache.set(id, { state, path, scroll: v.scrollSnapshot() })
+      if (cache.size > 32) cache.delete(cache.keys().next().value!)
       v.destroy()
       view.current = null
     }
-  }, [props.path])
+  }, [props.path, props.id, props.cache])
   useLayoutEffect(() => {
     const v = view.current!,
       next = props.text.replace(/\r\n?/g, '\n'),

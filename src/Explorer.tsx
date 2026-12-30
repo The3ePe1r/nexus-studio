@@ -22,6 +22,7 @@ import {
   PanelLeft,
   PanelRight,
   Search,
+  Star,
   X,
 } from 'lucide-react'
 import {
@@ -36,6 +37,7 @@ import { nameOf, folderOf } from '../core/model'
 import type { Layout, Point } from '../core/workspace'
 import { Glyph, Workspaces } from './Chrome'
 import { FolderArt } from './FolderArt'
+import { fileDragType } from '../core/navigation'
 import './explorer.css'
 
 type Props = {
@@ -50,6 +52,7 @@ type Props = {
   manage: (i: number) => void
   create: () => void
   reveal: number
+  onLift: (path: string) => void
 }
 
 export function Explorer({
@@ -64,6 +67,7 @@ export function Explorer({
   manage,
   create,
   reveal,
+  onLift,
 }: Props) {
   const shell = useRef<HTMLElement>(null),
     list = useRef<HTMLDivElement>(null)
@@ -73,7 +77,8 @@ export function Explorer({
   const [query, setQuery] = useState('')
   const [filtering, setFiltering] = useState(false)
   const [highlight, setHighlight] = useState('')
-  const { path, tree, collapsed, dock, point } = state
+  const [starred, setStarred] = useState(false)
+  const { path, tree, collapsed, dock, point, stars } = state
   const board = layout.boards[layout.index]
   const active = board.panes.find((p) => p.id === board.active)?.path
   const opened = new Set(board.panes.map((p) => p.path))
@@ -87,9 +92,8 @@ export function Explorer({
   const top = tree ? '' : path
   const section = index.get(top)!
   const filter = query.trim().toLowerCase()
-  const items = filter
-    ? section.descendants.filter((p) => p.toLowerCase().includes(filter))
-    : section.descendants
+  const pool = starred ? stars : section.descendants
+  const items = filter ? pool.filter((p) => p.toLowerCase().includes(filter)) : pool
   const limit = collapsed ? 38 : Math.max(0, Math.min(dock === 'free' ? 605 : 760, size.h - 2 * gutter))
   const panelH = measured ? Math.min(measured, limit) : limit
   const at =
@@ -115,8 +119,9 @@ export function Explorer({
   useLayoutEffect(() => {
     list.current?.scrollTo(0, 0)
     setHighlight('')
-  }, [path, tree, query])
+  }, [path, tree, query, starred])
   function go(next: string) {
+    setStarred(false)
     setQuery('')
     setFiltering(false)
     update({ path: next })
@@ -198,7 +203,9 @@ export function Explorer({
       return
     }
     if (!e.key.startsWith('Arrow')) return
-    const controls = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+    const controls = Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>('button:not(.favorite-toggle)') ?? [],
+    )
     if (!controls.length) return
     const i = controls.indexOf(e.target as HTMLButtonElement)
     const tile = (e.target as HTMLElement).classList.contains('folder-tile')
@@ -214,27 +221,44 @@ export function Explorer({
   function fileRow(p: string, showPath = false) {
     const parent = folderOf(p),
       folder = parent === top ? '' : parent
+    const saved = stars.includes(p)
     const matching = highlight && p.startsWith(highlight + '/')
     return (
-      <button
-        className={'file-row' + (active === p ? ' selected' : '') + (matching ? ' linked' : '')}
-        key={p}
-        aria-label={p}
-        aria-current={active === p ? 'true' : undefined}
-        title={p + ' · Shift-click for a second view'}
-        onClick={(e) => open(p, e.shiftKey)}
-      >
-        <Glyph path={p} />
-        <span className="file-name">{nameOf(p)}</span>
-        <span className="spacer" />
-        {showPath && folder && <small>{nameOf(folder)}</small>}
-        {(opened.has(p) || changed.includes(p)) && (
-          <i
-            className={changed.includes(p) ? 'dirty' : ''}
-            aria-label={changed.includes(p) ? 'Unsaved' : 'Open'}
-          />
-        )}
-      </button>
+      <div key={p} className={'file-wrap' + (saved ? ' saved' : '')}>
+        <button
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(fileDragType, p)
+            e.dataTransfer.effectAllowed = 'copy'
+            onLift(p)
+          }}
+          onDragEnd={() => onLift('')}
+          className={'file-row' + (active === p ? ' selected' : '') + (matching ? ' linked' : '')}
+          aria-label={p}
+          aria-current={active === p ? 'true' : undefined}
+          title={p + ' · Drag to place a new view · Shift-click for a second view'}
+          onClick={(e) => open(p, e.shiftKey)}
+        >
+          <Glyph path={p} />
+          <span className="file-name">{nameOf(p)}</span>
+          <span className="spacer" />
+          {showPath && folder && <small>{nameOf(folder)}</small>}
+          {(opened.has(p) || changed.includes(p)) && (
+            <i
+              className={changed.includes(p) ? 'dirty' : ''}
+              aria-label={changed.includes(p) ? 'Unsaved' : 'Open'}
+            />
+          )}
+        </button>
+        <button
+          className="favorite-toggle"
+          title={(saved ? 'Unstar ' : 'Star ') + p}
+          aria-pressed={saved}
+          onClick={() => update({ stars: saved ? stars.filter((f) => f !== p) : [...stars, p] })}
+        >
+          <Star size={13} fill={saved ? 'currentColor' : 'none'} />
+        </button>
+      </div>
     )
   }
   function branch(key: string): ReactNode {
@@ -300,6 +324,7 @@ export function Explorer({
                 <button
                   title={tree ? 'Folder view' : 'Tree view'}
                   onClick={() => {
+                    setStarred(false)
                     update({ tree: !tree })
                     setQuery('')
                     setFiltering(false)
@@ -393,7 +418,7 @@ export function Explorer({
                 )}
               </div>
               <div className="explorer-scroll" ref={list} tabIndex={-1}>
-                {!tree && !filter && directory.children.length > 0 && (
+                {!starred && !tree && !filter && directory.children.length > 0 && (
                   <div className="folder-grid" key={path}>
                     {directory.children.map((k) => {
                       const label = nameOf(k),
@@ -419,16 +444,31 @@ export function Explorer({
                   </div>
                 )}
                 <div className="folder-label">
-                  {tree && !filter ? <FolderTree size={14} /> : null}
-                  {filter ? 'Matches' : tree ? 'Project tree' : 'Files'} <span>{items.length}</span>
+                  {tree && !filter && !starred ? <FolderTree size={14} /> : null}
+                  {starred ? 'Starred' : filter ? 'Matches' : tree ? 'Project tree' : 'Files'}{' '}
+                  <span>{items.length}</span>
+                  <button
+                    className="favorites"
+                    aria-pressed={starred}
+                    title={starred ? 'Show all files' : 'Show starred files'}
+                    onClick={() => setStarred(!starred)}
+                  >
+                    <Star size={14} fill={starred ? 'currentColor' : 'none'} />
+                  </button>
                   <button title="Reveal active file (Ctrl Shift E)" disabled={!active} onClick={locate}>
                     <Crosshair size={15} />
                   </button>
                 </div>
-                <div className="explorer-files">
-                  {tree && !filter ? branch('') : items.map((p) => fileRow(p, true))}
+                <div className="explorer-files" key={path + tree + starred}>
+                  {!starred && tree && !filter ? branch('') : items.map((p) => fileRow(p, true))}
                   {!items.length && (
-                    <div className="no-files">{filter ? 'No matching files' : 'No supported files'}</div>
+                    <div className="no-files">
+                      {filter
+                        ? 'No matching files'
+                        : starred
+                          ? 'Hover over a file and select the star to keep it here.'
+                          : 'No supported files'}
+                    </div>
                   )}
                 </div>
               </div>

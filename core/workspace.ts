@@ -13,6 +13,7 @@ export type Pane = Point & {
 export type Board = {
   name: string
   panes: Pane[]
+  closed?: Pane[]
   zoom: number
   center: Point
   active: string
@@ -123,12 +124,27 @@ export function restore(raw: string | null, files: Sources): Layout | undefined 
   try {
     const obj: Layout = JSON.parse(raw ?? 'null')
     if (!obj.boards[obj.index]) return
+    const used = new Set<string>()
     for (const b of obj.boards) {
       if (!b.name || !(b.zoom >= 0.14 && b.zoom <= 2.1) || !Number.isFinite(b.center.x + b.center.y))
         return
-      b.panes = b.panes.filter(
-        (p) => Object.hasOwn(files, p.path) && Number.isFinite(p.x + p.y + p.w + p.h),
-      )
+      const valid = (p: Pane) =>
+        p &&
+        Object.hasOwn(files, p.path) &&
+        typeof p.id === 'string' &&
+        Number.isFinite(p.x + p.y + p.w + p.h) &&
+        p.w > 0 &&
+        p.h > 0
+      b.panes = b.panes.filter(valid)
+      if (b.closed)
+        b.closed = b.closed.filter((p) => valid(p) && !b.panes.some((n) => n.id === p.id)).slice(-20)
+      // Earlier layout copies could share IDs. Editing history belongs to a single view.
+      const current = b.panes.find((p) => p.id === b.active)
+      for (const p of [...b.panes, ...(b.closed ?? [])]) {
+        if (!p.id || used.has(p.id)) p.id = crypto.randomUUID()
+        used.add(p.id)
+      }
+      if (current) b.active = current.id
       if (!b.panes.some((p) => p.id === b.active)) b.active = b.panes[0]?.id ?? ''
     }
     return obj

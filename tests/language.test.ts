@@ -79,7 +79,7 @@ test('layout persists positions, prunes missing files and models zoom levels', (
   const files = { 'a.ts': '', 'b.ts': '' }
   const layout = initial(files, 1180, 800)
   const p = layout.boards[0].panes[0]
-  layout.boards[0].panes = arrange([p, { ...p, path: 'b.ts' }])
+  layout.boards[0].panes = arrange([p, { ...p, id: crypto.randomUUID(), path: 'b.ts' }])
   assert.equal(modules(layout.boards[0].panes).length, 1)
   assert.deepEqual(restore(JSON.stringify(layout), files), layout)
   assert.equal(restore(JSON.stringify(layout), { 'a.ts': '' })!.boards[0].panes.length, 1)

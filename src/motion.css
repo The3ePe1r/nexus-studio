@@ -1,0 +1,300 @@
+.studio {
+  --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --travel: 230ms var(--settle);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.976;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 10px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 5px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+@keyframes draw-edge {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes march {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@keyframes pulse {
+  0% {
+    stroke-dashoffset: 0.15;
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes star-in {
+  0% {
+    scale: 0.6;
+    rotate: -20deg;
+  }
+  55% {
+    scale: 1.24;
+    rotate: 7deg;
+  }
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+/* Do not interpolate live pointer positions during drag or resize. */
+.canvas:not(.dragging) .world:not(.focused),
+.canvas:not(.dragging) .world.focused {
+  transition: transform var(--travel);
+}
+.canvas:not(.dragging) .pane {
+  transition:
+    left var(--travel),
+    top var(--travel),
+    width var(--travel),
+    height var(--travel),
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.canvas:not(.dragging) :is(.port, .wire-label) {
+  transition:
+    left var(--travel),
+    top var(--travel),
+    box-shadow 0.18s,
+    border-color 0.18s,
+    background-color 0.18s;
+}
+.canvas:not(.dragging) .wires path {
+  transition:
+    d var(--travel),
+    stroke 0.18s;
+}
+.pane,
+.dialog,
+.summary,
+.module,
+.symbol-list,
+.dropdown {
+  animation: arrive 210ms var(--settle);
+}
+.pane-main,
+.overlay,
+.dock-guide {
+  animation: fade 0.16s ease-out;
+}
+.toast,
+.tools,
+.map,
+.workspace-row.current {
+  animation: rise 220ms var(--settle);
+}
+.panel,
+.explorer-files,
+.folder-filter,
+.trace-events {
+  animation: slide-in 210ms var(--settle);
+}
+.navigator:not(.moving) {
+  transition:
+    top var(--travel),
+    left var(--travel);
+}
+.folder-body,
+.navigator .workspaces {
+  animation: rise 190ms var(--settle);
+}
+.folder-grid {
+  animation: none;
+}
+.folder-tile {
+  animation: unfold 0.22s var(--settle) backwards;
+}
+.folder-tile:nth-child(2) {
+  animation-delay: 29ms;
+}
+.folder-tile:nth-child(3) {
+  animation-delay: 58ms;
+}
+.folder-tile:nth-child(n + 4) {
+  animation-delay: 87ms;
+}
+.tile-icon {
+  transition: translate 0.18s var(--settle);
+}
+.folder-tile:is(:hover, :focus-visible) .tile-icon {
+  translate: 0 -2px;
+}
+.favorite-toggle {
+  transition:
+    opacity 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+.saved .favorite-toggle svg {
+  animation: star-in 0.3s var(--settle);
+}
+:is(.tools, .appbar, .folder-actions, .pane-head, .stage-title, .dialog footer)
+  button:not(:disabled)
+  > svg {
+  transition:
+    scale 0.16s var(--settle),
+    color 0.18s;
+}
+:is(.tools, .appbar, .folder-actions, .pane-head, .stage-title, .dialog footer)
+  button:not(:disabled):hover
+  > svg {
+  scale: 1.09;
+}
+:is(.tools, .appbar, .folder-actions, .pane-head, .stage-title, .dialog footer)
+  button:not(:disabled):active
+  > svg {
+  scale: 0.88;
+}
+.trace-button {
+  color: var(--soft);
+  font-size: 12.4px;
+  margin-right: 5px;
+}
+.trace-button svg {
+  color: var(--accent);
+}
+.trace-center {
+  animation: unfold 0.24s var(--settle);
+}
+.trace-node {
+  animation: arrive 0.25s var(--settle) backwards;
+  animation-delay: calc(65ms + var(--order) * 40ms);
+}
+.trace-node > div svg:last-child {
+  transition: translate 0.15s;
+}
+.trace-node:hover > div svg:last-child {
+  translate: 3px 0;
+}
+.trace-edge,
+.live-edge {
+  stroke-dasharray: 1;
+  animation: draw-edge 0.52s var(--settle) backwards;
+}
+.trace-edge {
+  stroke-width: 1.8;
+  animation-delay: 0.1s;
+}
+.wires g,
+.trace-web g {
+  transition: opacity 0.17s;
+}
+.wires .muted-edge {
+  opacity: 0.34;
+}
+.wires .wire-trace,
+.trace-pulse {
+  opacity: 0;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.14 0.86;
+  animation: pulse 0.8s ease-in-out;
+}
+.wires .wire-trace {
+  animation-direction: reverse;
+}
+.wire-label.lit,
+.port.lit {
+  border-color: currentColor;
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, currentColor 12%, transparent),
+    0 0 20px color-mix(in srgb, currentColor 24%, transparent);
+}
+.wires .draft-edge {
+  animation: march 0.56s linear infinite;
+}
+.drop-preview {
+  pointer-events: none;
+  position: absolute;
+  z-index: 10;
+  background: color-mix(in srgb, var(--accent) 10%, var(--canvas) 74%);
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px var(--shadow);
+  animation: fade 0.12s ease-out;
+}
+.drop-preview > div {
+  background: var(--pane);
+  border-radius: 11px 11px 0 0;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 550;
+  padding: 12px 14px;
+}
+.motion-setting {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+}
+.motion-setting input {
+  accent-color: var(--accent);
+}
+.studio.reduced *,
+.studio.reduced *::before,
+.studio.reduced *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

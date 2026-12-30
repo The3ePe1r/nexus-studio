@@ -1,0 +1,227 @@
+.dialog.wide:has(.trace) {
+  width: min(980px, 96vw);
+  padding: 20px 24px;
+}
+.trace-nav,
+.trace-node > div,
+.trace-center > div,
+.trace-detail > div:first-child,
+.trace-events > div,
+.trace-heading,
+.trace-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trace-nav {
+  padding: 0 0 14px;
+  min-width: 0;
+  color: var(--sub);
+}
+.trace-nav > svg {
+  color: var(--accent);
+}
+.trace-nav button:not(.primary) {
+  padding: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: start;
+  min-width: 0;
+}
+.trace-nav button:disabled:not(:first-child) {
+  color: var(--text);
+  opacity: 1;
+}
+.trace-nav .primary {
+  flex-shrink: 0;
+}
+.trace-map {
+  background: radial-gradient(var(--grid) 0.85px, transparent 1.1px) var(--canvas);
+  background-size: 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 2.5% 10px;
+  overflow: hidden;
+  position: relative;
+}
+.trace-heading {
+  position: absolute;
+  height: 25px;
+  top: 17px;
+  width: 24.25%;
+  font-weight: 620;
+  font-size: 10px;
+  letter-spacing: 1.35px;
+  text-transform: uppercase;
+}
+.trace-heading span {
+  font: 500 11px var(--mono);
+  letter-spacing: 0;
+}
+.trace-heading.dependencies {
+  right: 2.5%;
+}
+.trace .dependencies {
+  color: var(--accent);
+}
+.trace .users {
+  color: var(--violet-wire);
+}
+.trace-pager {
+  margin-left: auto;
+  gap: 0;
+}
+.trace-web {
+  margin-top: 33px;
+  height: 340px;
+  position: relative;
+}
+.trace-web > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 1;
+  pointer-events: none;
+}
+.trace-column,
+.trace-center {
+  position: absolute;
+  top: 0;
+  width: 25.55%;
+  height: 100%;
+}
+.trace-column.dependencies {
+  right: 0;
+}
+.trace-node,
+.trace-center {
+  background: var(--pane);
+  border: 1px solid var(--rim);
+  border-radius: 11px;
+  box-shadow: 0 6px 21px var(--shadow);
+  color: var(--soft);
+}
+.trace-node {
+  width: 100%;
+  display: block;
+  position: absolute;
+  transform: translateY(-50%);
+  padding: 13px 15px;
+  text-align: left;
+  overflow: hidden;
+  transition:
+    border-color 0.15s,
+    background 0.18s,
+    box-shadow 0.16s;
+}
+.trace-node:hover:not(:disabled),
+.trace-node.current {
+  background: var(--raised);
+  border-color: var(--edge);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--edge) 10%, transparent);
+}
+.trace-column {
+  --edge: currentColor;
+}
+.trace-column.dependencies {
+  --edge: var(--accent);
+}
+.trace-column.users {
+  --edge: var(--violet-wire);
+}
+.trace-node.invalid {
+  --edge: var(--red);
+}
+.trace-node > div svg:last-child {
+  margin-left: auto;
+  color: var(--sub);
+}
+.trace-web strong,
+.trace-web code,
+.trace-web small,
+.trace-events code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.trace-web small {
+  padding: 5px 0;
+}
+.trace-web code,
+.trace-events code {
+  font: 12px/1.5 var(--mono);
+}
+.trace-web code {
+  color: var(--edge);
+  margin-top: 3px;
+}
+.trace-web strong {
+  font-weight: 580;
+  color: var(--text);
+}
+.trace-center {
+  height: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 36.444%;
+  width: 27.112%;
+  padding: 20px;
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 4px var(--tint),
+    0 12px 26px var(--shadow);
+  font-size: 15px;
+}
+.trace-center code {
+  color: var(--yellow);
+}
+.trace-center button {
+  margin-top: 14px;
+  background: var(--tint);
+  color: var(--accent);
+  width: 100%;
+  font-size: 12px;
+}
+.trace-none {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 12px;
+  border: 1px dashed var(--rim);
+  padding: 18px;
+  width: 100%;
+  text-align: center;
+  border-radius: 10px;
+}
+.trace-detail {
+  padding-top: 16px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.trace-detail > div:first-child {
+  margin-bottom: 8px;
+}
+.trace-detail strong {
+  font-weight: 550;
+}
+.trace-detail small {
+  font-size: 11.5px;
+}
+.trace-events {
+  height: 88px;
+  overflow: auto;
+}
+.trace-events > div {
+  border-top: 1px solid var(--line);
+  padding: 3px 0;
+}
+.trace-events code {
+  color: var(--cyan);
+}
+.trace-events button {
+  color: var(--sub);
+  font-size: 11.5px;
+}

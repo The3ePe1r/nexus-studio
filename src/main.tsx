@@ -20,7 +20,8 @@ import {
   AlertTriangle,
   CircleX,
   LayoutGrid,
-  ArrowUpRight,
+  Workflow,
+  History,
   Plus,
 } from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
@@ -33,21 +34,10 @@ import {
   type Location,
   type Query,
   type Link,
-  isScript,
   nameOf,
 } from '../core/model'
 import { SearchBox, SpaceForm } from './Commands'
-import {
-  restore,
-  initial,
-  batch,
-  createPane,
-  arrange,
-  fit,
-  clamp,
-  type Board,
-  type Layout,
-} from '../core/workspace'
+import { restore, initial, batch, arrange, fit, clamp, type Board, type Layout } from '../core/workspace'
 import { Explorer } from './Explorer'
 import {
   indexFolders,
@@ -60,8 +50,12 @@ import {
 import { Logo, Glyph, Dialog, Dropdown } from './Chrome'
 import { Canvas } from './Canvas'
 import { Connections, Wiring, Diff } from './Review'
-import type { EditorHandle } from './Editor'
+import type { EditorHandle, ViewCache } from './Editor'
 import { platform, useLanguage } from './platform'
+
+import { Trace } from './Trace'
+import { closeView, reopenView, traceBoard, editorOffset, filePane } from '../core/navigation'
+import './motion.css'
 
 type Modal =
   | {
@@ -87,6 +81,12 @@ const lang = (p: string) =>
   })[p.split('.').at(-1)!] ?? 'Text'
 function Studio({ project, replace }: { project: Project; replace: (p: Project) => void }) {
   const pref = 'nexus.v1.' + project.key
+  const cache = useRef<ViewCache>(new Map()).current
+  const [lift, setLift] = useState('')
+  const [reduced, setReduced] = useState(() => localStorage.getItem('motion') === 'reduced')
+  useEffect(() => {
+    localStorage.setItem('motion', reduced ? 'reduced' : 'full')
+  }, [reduced])
   const [side, setSide] = useState(true)
   const [dark, setDark] = useState(() => localStorage.getItem('theme') !== 'light')
   const [files, setFiles] = useState<Sources>(project.files),
@@ -187,12 +187,30 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   useEffect(() => {
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
-  useLayoutEffect(() => {
+  // Coalesce pointer events without losing the last position on project switch or exit.
+  const pending = useRef<Layout | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  function flushLayout() {
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    if (!pending.current) return
     try {
-      localStorage.setItem(pref, JSON.stringify(layout))
+      localStorage.setItem(pref, JSON.stringify(pending.current))
     } catch {
       note('Unable to persist the workspace. Check local storage.')
     }
+    pending.current = null
+  }
+  useLayoutEffect(() => {
+    window.addEventListener('beforeunload', flushLayout)
+    return () => {
+      window.removeEventListener('beforeunload', flushLayout)
+      flushLayout()
+    }
+  }, [pref])
+  useLayoutEffect(() => {
+    pending.current = layout
+    timer.current ??= window.setTimeout(flushLayout, 180)
   }, [layout])
   useLayoutEffect(() => {
     platform.dirty(!!changed.length)
@@ -259,17 +277,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     const existing =
       !duplicate && (current?.path === path ? current : panes.find((p) => p.path === path))
     const [width, height] = dims(sideWidth)
-    const paneH = isScript(path) ? clamp(files[path].split('\n').length * 22 + 107, 275, 500) : 432
-    const p =
-      existing ||
-      createPane(
-        path,
-        session.center.x - 230,
-        session.center.y - paneH / 2 - 34,
-        isScript(path) ? 465 : 670,
-        paneH,
-      )
+    const p = existing || filePane(path, files[path], session.center)
     if (!existing) {
+      p.x -= p.w / 2
+      p.y -= p.h / 2 + 34
       if (panes.length) {
         const base = current ?? panes.at(-1)!
         p.x = base.x + base.w + 156
@@ -308,10 +319,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       requestAnimationFrame(() =>
         editors.current
           .get(p.id)
-          ?.jump(
-            line,
-            offset === undefined ? undefined : offset - (files[path].includes('\r\n') ? line - 1 : 0),
-          ),
+          ?.jump(line, offset === undefined ? undefined : editorOffset(files[path], offset)),
       )
   }
   async function readBranch() {
@@ -337,10 +345,18 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       setModal({ type: 'discard', path: id })
       return
     }
-    const remaining = panes.filter((n) => n.id !== id)
-    update({ panes: remaining, active: active === id ? (remaining.at(-1)?.id ?? '') : active })
+    update(closeView(session, id))
     setFocus('')
     close()
+  }
+  function reopen() {
+    if (!session.closed?.length) return note('No recently closed views in this workspace.')
+    setFocus('')
+    update(reopenView(session, ...dims(sideWidth)))
+  }
+  function trace() {
+    if (current) setModal({ type: 'related' })
+    else note('Open a file to trace its dependencies.')
   }
   async function save(path: string) {
     if (files[path] === saved[path]) {
@@ -408,6 +424,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       return
     }
     close()
+    flushLayout()
     setOpening(true)
     try {
       const next = await platform.open(sample)
@@ -445,7 +462,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     ['New workspace', 'Ctrl Shift N', () => manage()],
     ['Focus file', 'Ctrl Enter', toggleFocus],
     ['Open second view', 'Ctrl \\', () => current && open(current.path, activeCursor.line, true)],
-    ['Find related files', 'Ctrl R', () => setModal({ type: 'related' })],
+    ['Trace dependencies and related files', 'Ctrl R', trace],
+    ['Reopen closed view', 'Ctrl Shift T', reopen],
     ['Fit to view', 'Ctrl 0', fitView],
     ['Auto layout', '', auto],
     ['Save all', 'Ctrl Shift S', () => changed.forEach((p) => save(p))],
@@ -491,7 +509,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         else if (k === 'l' && e.shiftKey) run(() => wire())
         else if (k === 'n' && e.shiftKey) run(() => manage())
         else if (k === 'enter') run(toggleFocus)
-        else if (k === 'r') run(() => setModal({ type: 'related' }))
+        else if (k === 'r') run(trace)
+        else if (k === 't' && e.shiftKey) run(reopen)
         else if (k === '\\' && current) run(() => open(current.path, activeCursor.line, true))
         else if (k === '0') run(fitView)
         else if (k === '=' || k === '+' || k === '-')
@@ -526,7 +545,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   ]
   const conflict = Object.keys(conflicts)[0]
   return (
-    <div className={'studio ' + (dark ? 'dark' : 'light')}>
+    <div className={'studio ' + (dark ? 'dark' : 'light') + (reduced ? ' reduced' : '')}>
       <header className="appbar">
         <div className="brand">
           <Logo />
@@ -605,7 +624,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <b />
             <span>{paths.length} files</span>
             <i />{' '}
-            <button title="Find related files" onClick={() => setModal({ type: 'related' })}>
+            <button title="Find related files" onClick={trace}>
               {wireCount} connections
             </button>
             <span className="spacer" />
@@ -638,6 +657,20 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               )}
             </div>
             <b />
+            {!!session.closed?.length && (
+              <button title="Reopen closed view (Ctrl Shift T)" onClick={reopen}>
+                <History size={16} />
+              </button>
+            )}
+            <button
+              className="trace-button"
+              title="Trace dependencies (Ctrl R)"
+              disabled={!current}
+              onClick={trace}
+            >
+              <Workflow size={16} />
+              Trace
+            </button>
             <button className="auto" title="Arrange all windows" onClick={auto}>
               <LayoutGrid size={15} />
               Auto layout
@@ -652,6 +685,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
                 state={explorer}
                 update={changeExplorer}
                 reveal={reveal}
+                onLift={setLift}
                 changed={changed}
                 open={(p, d) => open(p, undefined, d)}
                 select={choose}
@@ -667,6 +701,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             )}
             <Canvas
               key={layout.index}
+              lift={lift}
+              cache={cache}
               note={note}
               board={session}
               update={update}
@@ -833,31 +869,24 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           </footer>
         </Dialog>
       )}
-      {modal?.type === 'related' && (
-        <Dialog title="Related files" close={close}>
-          {!current ? (
-            <p>Open a file to find its connections.</p>
-          ) : (
-            <>
-              {[
-                ...new Set(
-                  graph.links
-                    .filter((l) => [l.from, l.to].includes(current.path))
-                    .map((l) => (l.to === current.path ? l.from : l.to)),
-                ),
-              ].map((p) => (
-                <button key={p} className="result" onClick={() => open(p)}>
-                  <Glyph path={p} />
-                  {p}
-                  <ArrowUpRight size={16} />
-                </button>
-              ))}
-              {!graph.links.some((l) => [l.from, l.to].includes(current.path)) && (
-                <p className="note">No local connections in this file.</p>
-              )}
-            </>
-          )}
-        </Dialog>
+      {modal?.type === 'related' && current && (
+        <Trace
+          graph={graph}
+          start={current.path}
+          close={close}
+          open={open}
+          create={(path, near) => {
+            const next = traceBoard(
+              path,
+              near,
+              layout.boards.map((b) => b.name),
+              ...dims(sideWidth),
+            )
+            setLayout({ boards: [...layout.boards, next], index: layout.boards.length })
+            setFocus('')
+            close()
+          }}
+        />
       )}
       {modal?.type === 'problems' && (
         <Dialog title="Local diagnostics" close={close}>
@@ -885,6 +914,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           <button className="result" onClick={() => setDark(!dark)}>
             {dark ? 'Use light theme' : 'Use dark theme'}
           </button>
+          <label className="result motion-setting">
+            <input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} />
+            Reduce motion
+          </label>
           <button className="result" onClick={() => changeProject(true)}>
             Open sample project
           </button>

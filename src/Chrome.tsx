@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Atom,
   File,
@@ -52,8 +52,12 @@ export function Workspaces({
   manage: (i: number) => void
   create: () => void
 }) {
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    list.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' })
+  }, [layout.index])
   return (
-    <div className="workspaces">
+    <div className="workspaces" ref={list}>
       <div className="side-heading">
         Workspaces
         <button title="New workspace" onClick={create}>

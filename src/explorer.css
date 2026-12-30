@@ -233,7 +233,7 @@
   max-width: 58%;
 }
 .navigator .workspaces {
-  max-height: 135px;
+  max-height: 157px;
 }
 .tile-name {
   font-weight: 500;
@@ -377,4 +377,35 @@
   .folder-label {
     height: 31px;
   }
+}
+.folder-label button + button {
+  margin-left: 0;
+}
+.folder-label .favorites[aria-pressed='true'],
+.saved .favorite-toggle {
+  color: var(--yellow);
+}
+.file-wrap {
+  position: relative;
+}
+.file-wrap .file-row {
+  cursor: grab;
+}
+.file-wrap .file-row:active {
+  cursor: grabbing;
+}
+.file-wrap:is(:hover, :focus-within, .saved) .file-row {
+  padding-right: 29px;
+}
+.favorite-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px;
+  color: var(--sub);
+  opacity: 0;
+}
+.file-wrap:is(:hover, :focus-within, .saved) .favorite-toggle {
+  opacity: 1;
 }

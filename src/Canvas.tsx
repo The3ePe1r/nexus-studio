@@ -2,6 +2,7 @@ import { routes } from '../core/graph'
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -50,10 +51,13 @@ import {
   type Board,
   type Point,
 } from '../core/workspace'
-import { Editor, type EditorHandle } from './Editor'
+import { fileDragType, dropPosition, dropView, filePane } from '../core/navigation'
+import { Editor, type EditorHandle, type ViewCache } from './Editor'
 import { Panel } from './Panels'
 import { Glyph } from './Chrome'
 type Props = {
+  cache: ViewCache
+  lift: string
   note: (s: string) => void
   board: Board
   update: (changes: Partial<Board>) => void
@@ -136,7 +140,7 @@ function Surface({
       }
       style={
         focus
-          ? undefined
+          ? { left: 10, top: 10, width: 'calc(100% - 20px)', height: 'calc(100% - 20px)', zIndex: 4 }
           : { width: p.w, height: heightOf(p, board.zoom), left: p.x, top: p.y, zIndex: active ? 4 : 2 }
       }
       onPointerDown={() => activate(p.id)}
@@ -201,6 +205,8 @@ function Surface({
           <>
             <div className="pane-main">
               <Editor
+                cache={props.cache}
+                id={p.id}
                 ref={(el) => {
                   if (el) editors.current.set(p.id, el)
                   else editors.current.delete(p.id)
@@ -311,6 +317,14 @@ export function Canvas(props: Props) {
   const [hand, setHand] = useState(false),
     [selected, setSelected] = useState<string[]>([])
   const [draft, setDraft] = useState<{ a: Point; b: Point; flip: boolean } | null>(null)
+  const [hot, setHot] = useState('')
+  useEffect(() => {
+    setHot('')
+  }, [focus, board.filter])
+  const [ghost, setGhost] = useState<Point | null>(null)
+  useEffect(() => {
+    setGhost(null)
+  }, [props.lift])
   const [dragging, setDragging] = useState(false)
   const space = useRef(false)
   const { w, h } = size,
@@ -324,6 +338,8 @@ export function Canvas(props: Props) {
   })
   const mode = level(z),
     wires = routes(board, graph)
+  const linkId = (r: (typeof wires)[number]) => r.a.id + ':' + r.b.id
+  const lit = !focus && mode !== 'modules' && wires.find((r) => linkId(r) === hot)
   const groups =
     mode === 'modules' ? modules(panes).map((m) => ({ ...m, x: m.x + m.w / 2, y: m.y + m.h / 2 })) : []
   const overviewPaths = new Map<string, { a: Point; b: Point; color: string }>()
@@ -463,7 +479,7 @@ export function Canvas(props: Props) {
     return (
       <button
         key={key}
-        className={'port ' + (draft ? 'available' : '')}
+        className={'port ' + (draft ? 'available' : lit && key.slice(1) === hot ? 'lit' : '')}
         style={{ left: at.x, top: at.y, color }}
         title={label}
         aria-label={label}
@@ -501,29 +517,79 @@ export function Canvas(props: Props) {
   }
   const ports = panes.flatMap((p) => {
     if (!isScript(p.path) || mode === 'modules') return []
-    const activePorts = wires.flatMap((r, i) =>
+    const activePorts = wires.flatMap((r) =>
       r.a === p
-        ? [port(p, r.start, false, r.color, p.id + 'i' + i)]
+        ? [port(p, r.start, false, r.color, 'i' + linkId(r))]
         : r.b === p
-          ? [port(p, r.end, true, r.color, p.id + 'o' + i)]
+          ? [port(p, r.end, true, r.color, 'o' + linkId(r))]
           : [],
     )
     for (const output of [true, false]) {
       if (output && !graph.symbols[p.path]?.some((s) => s.output)) continue
       if (wires.some((r) => (output ? r.b : r.a) === p)) continue
       const at = { x: output ? p.x : p.x + p.w, y: p.y + heightOf(p, z) * 0.5 }
-      if (wires.some((r) => [r.start, r.end].some((v) => v.x === at.x && v.y === at.y))) at.y += 24
+      const occupied = wires
+        .flatMap((r) => (r.a === p ? [r.start] : r.b === p ? [r.end] : []))
+        .filter((v) => v.x === at.x)
+      if (occupied.some((v) => Math.abs(v.y - at.y) < 20)) {
+        // Prefer the other edge of a crowded or collapsed pane.
+        const opposite = output ? p.x + p.w : p.x
+        if (
+          !wires.some(
+            (r) => (r.a === p && r.start.x === opposite) || (r.b === p && r.end.x === opposite),
+          )
+        )
+          at.x = opposite
+        else at.y = p.y + heightOf(p, z) / (2 * (occupied.length + 1))
+      }
       activePorts.push(port(p, at, output, 'var(--port)', p.id + output))
     }
     return activePorts
   })
   const bb = panes.length ? bounds(panes) : { x: 0, y: 0, w: 1, h: 1 }
   const margin = 42 / z
-  const viewBox = [bb.x - margin, bb.y - margin, bb.w + 2 * margin, bb.h + 2 * margin].join(' ')
+  const x0 = Math.min(bb.x, center.x - w / 2 / z) - margin,
+    y0 = Math.min(bb.y, center.y - h / 2 / z) - margin
+  const viewBox = [
+    x0,
+    y0,
+    Math.max(bb.x + bb.w, center.x + w / 2 / z) + margin - x0,
+    Math.max(bb.y + bb.h, center.y + h / 2 / z) + margin - y0,
+  ].join(' ')
+  const position = (e: { clientX: number; clientY: number }) => {
+    const rect = ref.current!.getBoundingClientRect()
+    return dropPosition(board, { x: e.clientX - rect.left, y: e.clientY - rect.top }, w, h)
+  }
+  const lifted = props.lift && Object.hasOwn(props.files, props.lift) && !focus
+  const liftedPane = useMemo(
+    () => (lifted ? filePane(props.lift, props.files[props.lift], { x: 0, y: 0 }) : null),
+    [lifted, props.files, props.lift],
+  )
+  const preview = ghost && liftedPane ? { ...liftedPane, ...ghost } : null
   return (
     <div
       ref={ref}
       className={'canvas ' + (hand ? 'hand ' : '') + (dragging ? 'dragging ' : '')}
+      onDragOverCapture={(e) => {
+        if (!e.dataTransfer.types.includes(fileDragType)) return
+        e.preventDefault()
+        e.stopPropagation()
+        e.dataTransfer.dropEffect = lifted ? 'copy' : 'none'
+        if (lifted) setGhost(position(e))
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+          setGhost(null)
+      }}
+      onDropCapture={(e) => {
+        if (!e.dataTransfer.types.includes(fileDragType)) return
+        e.preventDefault()
+        e.stopPropagation()
+        setGhost(null)
+        if (!liftedPane || e.dataTransfer.getData(fileDragType) !== props.lift) return
+        const pane = { ...liftedPane, ...position(e) }
+        update(dropView(board, pane, w, h))
+      }}
       onPointerDownCapture={(e) => {
         if (focus || (e.target as Element).closest('.tools,.map,.port,.wire-label,.module')) return
         if (hand || space.current || e.button === 1 || !(e.target as Element).closest('.pane')) {
@@ -543,20 +609,40 @@ export function Canvas(props: Props) {
         className={'world ' + (focus ? 'focused' : '')}
         style={{ transform: focus ? 'none' : 'translate(' + dx + 'px,' + dy + 'px) scale(' + z + ')' }}
       >
+        {preview && (
+          <div
+            className="drop-preview"
+            style={{ left: preview.x, top: preview.y, width: preview.w, height: preview.h }}
+          >
+            <div>
+              <Glyph path={preview.path} />
+              {nameOf(preview.path)}
+              <span className="spacer" />
+              <Plus size={14} />
+              New view
+            </div>
+          </div>
+        )}
         {!focus && mode !== 'modules' && (
           <>
             <svg className="wires">
-              {wires.map((r, i) => (
-                <path
-                  key={i}
-                  d={curve(r.start, r.end, r.flip)}
-                  stroke={r.color}
-                  strokeWidth={2}
-                  fill="none"
-                />
-              ))}
+              {wires.map((r) => {
+                const d = curve(r.start, r.end, r.flip)
+                return (
+                  <g
+                    key={linkId(r)}
+                    fill="none"
+                    stroke={r.color}
+                    className={lit && lit !== r ? 'muted-edge' : ''}
+                  >
+                    <path className="live-edge" pathLength="1" d={d} strokeWidth={2} />
+                    {lit === r && <path className="wire-trace" pathLength="1" d={d} />}
+                  </g>
+                )
+              })}
               {draft && (
                 <path
+                  className="draft-edge"
                   d={curve(draft.a, draft.b, draft.flip)}
                   stroke="var(--accent)"
                   fill="none"
@@ -565,12 +651,18 @@ export function Canvas(props: Props) {
                 />
               )}
             </svg>
-            {wires.map(({ links, start, end, color }, i) => {
+            {wires.map((r) => {
+              const { links, start, end, color } = r
+              const id = linkId(r)
               const l = links.find((l) => l.kind !== 'import') ?? links[0]
               return (
                 <button
-                  key={i}
-                  className="wire-label"
+                  key={id}
+                  className={'wire-label ' + (lit === r ? 'lit' : '')}
+                  onMouseEnter={() => setHot(id)}
+                  onMouseLeave={() => setHot('')}
+                  onFocus={() => setHot(id)}
+                  onBlur={() => setHot('')}
                   title="Inspect connection"
                   style={{ left: (start.x + end.x) / 2, top: (start.y + end.y) / 2, color }}
                   onClick={() => props.inspect(links)}
