@@ -1,6 +1,7 @@
 import { routes } from '../core/graph'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -306,7 +307,7 @@ export function Canvas(props: Props) {
   const { board, update, graph, focus, activate } = props
   const { panes, zoom: z, center, active } = board
   const ref = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: innerWidth - 228, h: innerHeight - 126 })
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight - 127 })
   const [hand, setHand] = useState(false),
     [selected, setSelected] = useState<string[]>([])
   const [draft, setDraft] = useState<{ a: Point; b: Point; flip: boolean } | null>(null)
@@ -315,6 +316,12 @@ export function Canvas(props: Props) {
   const { w, h } = size,
     dx = w / 2 - center.x * z,
     dy = h / 2 - center.y * z
+  useLayoutEffect(() => {
+    const canvas = ref.current!,
+      area = canvas.parentElement!
+    area.style.backgroundSize = 20 * z + 'px ' + 20 * z + 'px'
+    area.style.backgroundPosition = dx + canvas.offsetLeft + 'px ' + dy + 'px'
+  })
   const mode = level(z),
     wires = routes(board, graph)
   const groups =
@@ -363,7 +370,7 @@ export function Canvas(props: Props) {
     const press = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLElement &&
-        e.target.closest('input,textarea,select,[contenteditable=true],.dialog')
+        e.target.closest('input,textarea,select,[contenteditable=true],.dialog,.navigator')
       )
         return
       if (e.code === 'Space') {
@@ -517,10 +524,6 @@ export function Canvas(props: Props) {
     <div
       ref={ref}
       className={'canvas ' + (hand ? 'hand ' : '') + (dragging ? 'dragging ' : '')}
-      style={{
-        backgroundSize: 20 * z + 'px ' + 20 * z + 'px',
-        backgroundPosition: dx + 'px ' + dy + 'px',
-      }}
       onPointerDownCapture={(e) => {
         if (focus || (e.target as Element).closest('.tools,.map,.port,.wire-label,.module')) return
         if (hand || space.current || e.button === 1 || !(e.target as Element).closest('.pane')) {

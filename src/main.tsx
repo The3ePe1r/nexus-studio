@@ -48,7 +48,16 @@ import {
   type Board,
   type Layout,
 } from '../core/workspace'
-import { Logo, Sidebar, Glyph, Dialog, Dropdown } from './Chrome'
+import { Explorer } from './Explorer'
+import {
+  indexFolders,
+  readExplorer,
+  reserve,
+  navigatorWidth,
+  gutter,
+  type ExplorerState,
+} from '../core/explorer'
+import { Logo, Glyph, Dialog, Dropdown } from './Chrome'
 import { Canvas } from './Canvas'
 import { Connections, Wiring, Diff } from './Review'
 import type { EditorHandle } from './Editor'
@@ -65,7 +74,7 @@ type Modal =
   | { type: 'refs'; items: Location[] }
 type Place = { id: string; line: number; col: number; pos: number }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const dims = (side: boolean) => [innerWidth - (side ? 226 : 0), innerHeight - 126] as const
+const dims = (width: number) => [innerWidth - width, innerHeight - 127] as const
 const lang = (p: string) =>
   ({
     tsx: 'TypeScript JSX',
@@ -83,7 +92,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const [files, setFiles] = useState<Sources>(project.files),
     [saved, setSaved] = useState<Sources>(project.files)
   const [layout, setLayout] = useState<Layout>(
-    () => restore(localStorage.getItem(pref), files) ?? initial(files, ...dims(true), project.sample),
+    () =>
+      restore(localStorage.getItem(pref), files) ??
+      initial(files, ...dims(navigatorWidth + gutter), project.sample),
   )
   const [modal, setModal] = useState<Modal | null>(null)
   const [menu, setMenu] = useState('')
@@ -102,6 +113,29 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const session = layout.boards[layout.index]
   const { panes, active, zoom } = session
   const current = panes.find((p) => p.id === active)
+  const [folders] = useState(() => indexFolders(Object.keys(project.files)))
+  const [explorer, setExplorer] = useState(() =>
+    readExplorer(localStorage.getItem(pref + '.explorer'), folders, current?.path),
+  )
+  const [reveal, setReveal] = useState(0)
+  useEffect(() => {
+    if (!side) setReveal(0)
+  }, [side])
+  const sideWidth = side ? reserve(explorer) : 0
+  const changeExplorer = (patch: Partial<ExplorerState>) =>
+    setExplorer((prev) => ({ ...prev, ...patch }))
+  function locate() {
+    setSide(true)
+    changeExplorer({ collapsed: false })
+    setReveal((n) => n + 1)
+  }
+  useLayoutEffect(() => {
+    try {
+      localStorage.setItem(pref + '.explorer', JSON.stringify(explorer))
+    } catch {
+      setNotice('Unable to save Explorer position.')
+    }
+  }, [explorer])
   const changed = Object.keys(files).filter((p) => files[p] !== saved[p])
   const paths = [...new Set(panes.map((p) => p.path))]
   const wireCount = new Set(
@@ -132,16 +166,16 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     }))
   useLayoutEffect(() => {
     function resize() {
-      if (session.autoFit) update(fit(panes, ...dims(side)))
+      if (session.autoFit) update(fit(panes, ...dims(sideWidth)))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [side, session.autoFit, layout.index])
-  const fitView = () => update(fit(panes, ...dims(side)))
+  }, [sideWidth, session.autoFit, layout.index])
+  const fitView = () => update(fit(panes, ...dims(sideWidth)))
   const auto = () => {
     const p = arrange(panes)
-    update({ panes: p, ...fit(p, ...dims(side)) })
+    update({ panes: p, ...fit(p, ...dims(sideWidth)) })
   }
   const note = (s: string) => setNotice(s)
   const activeCursor = cursor.id === active ? cursor : { line: current?.line ?? 1, col: 1, pos: 0 }
@@ -224,7 +258,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     if (!Object.hasOwn(files, path)) return
     const existing =
       !duplicate && (current?.path === path ? current : panes.find((p) => p.path === path))
-    const [width, height] = dims(side)
+    const [width, height] = dims(sideWidth)
     const paneH = isScript(path) ? clamp(files[path].split('\n').length * 22 + 107, 275, 500) : 432
     const p =
       existing ||
@@ -405,6 +439,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   }
   const commands: [string, string, () => void][] = [
     ['Open project', 'Ctrl O', () => changeProject()],
+    ['Reveal active file', 'Ctrl Shift E', locate],
     ['Create connection', 'Ctrl Shift L', () => wire()],
     ['Undo wiring', 'Ctrl Alt Z', undoLast],
     ['New workspace', 'Ctrl Shift N', () => manage()],
@@ -422,6 +457,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         k = e.key.toLowerCase()
       if (opening) return
       if (k === 'escape') {
+        if (!modal && (e.target as Element)?.closest?.('.folder-filter')) return
         if (modal) close()
         else if (menu) setMenu('')
         else if (focus) setFocus('')
@@ -442,6 +478,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         if (k === 'k' || k === 'p' || (k === 'f' && e.shiftKey)) run(() => setModal({ type: 'search' }))
         else if (k === 'o') run(() => changeProject())
         else if (k === 'b') run(() => setSide(!side))
+        else if (k === 'e' && e.shiftKey) run(locate)
         else if (k === 's')
           run(() => (e.shiftKey ? changed.forEach((p) => save(p)) : current && save(current.path)))
         else if (
@@ -463,7 +500,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       } else if (e.altKey && (k === 'arrowleft' || k === 'arrowright'))
         run(() => travel(k === 'arrowleft' ? -1 : 1))
       else if (!editing && k === 'f2' && current) run(() => editors.current.get(current.id)?.focus())
-      else if (!editing && k.startsWith('arrow'))
+      else if (!editing && k.startsWith('arrow') && !(e.target as Element)?.closest?.('.navigator'))
         run(() => {
           const x = (k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0) * 32,
             y = (k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0) * 32
@@ -533,18 +570,6 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         </button>
       </header>
       <main>
-        {side && (
-          <Sidebar
-            project={project.name}
-            layout={layout}
-            files={files}
-            changed={changed}
-            open={(p, d) => open(p, undefined, d)}
-            select={choose}
-            manage={manage}
-            create={() => manage()}
-          />
-        )}
         <div className="stage">
           <div className="stage-title">
             <div className="relative">
@@ -618,29 +643,52 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               Auto layout
             </button>
           </div>
-          <Canvas
-            key={layout.index}
-            note={note}
-            board={session}
-            update={update}
-            graph={graph}
-            files={files}
-            changed={changed}
-            dark={dark}
-            edit={edit}
-            save={save}
-            open={open}
-            activate={activate}
-            close={removePane}
-            focus={focus}
-            setFocus={setFocus}
-            wire={wire}
-            inspect={(links) => setModal({ type: 'links', links })}
-            editors={editors}
-            cursor={(id, line, col, pos) => setCursor({ id, line, col, pos })}
-            query={query}
-            navigate={navigate}
-          />
+          <div className="stage-area">
+            {side && (
+              <Explorer
+                project={project.name}
+                layout={layout}
+                index={folders}
+                state={explorer}
+                update={changeExplorer}
+                reveal={reveal}
+                changed={changed}
+                open={(p, d) => open(p, undefined, d)}
+                select={choose}
+                manage={manage}
+                create={() => manage()}
+              />
+            )}
+            {!!sideWidth && (
+              <div
+                className="navigator-space"
+                style={{ width: sideWidth, order: explorer.dock === 'right' ? 1 : 0 }}
+              />
+            )}
+            <Canvas
+              key={layout.index}
+              note={note}
+              board={session}
+              update={update}
+              graph={graph}
+              files={files}
+              changed={changed}
+              dark={dark}
+              edit={edit}
+              save={save}
+              open={open}
+              activate={activate}
+              close={removePane}
+              focus={focus}
+              setFocus={setFocus}
+              wire={wire}
+              inspect={(links) => setModal({ type: 'links', links })}
+              editors={editors}
+              cursor={(id, line, col, pos) => setCursor({ id, line, col, pos })}
+              query={query}
+              navigate={navigate}
+            />
+          </div>
           {(notice || conflict || error) && (
             <div className="toast" role="status">
               {notice || error || 'External change · ' + nameOf(conflict)}

@@ -250,15 +250,6 @@ main {
   flex: 1;
   min-height: 0;
 }
-aside {
-  flex: 0 0 var(--side);
-  width: var(--side);
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--line);
-  background: var(--sidebar);
-  color: var(--soft);
-}
 .side-heading {
   justify-content: space-between;
   font-size: 10.7px;
@@ -272,11 +263,6 @@ aside {
 }
 .side-heading button {
   color: var(--sub);
-}
-.tree-scroll {
-  overflow: auto;
-  padding: 0 9px 16px;
-  flex: 1;
 }
 .file-row {
   width: 100%;
@@ -294,24 +280,6 @@ aside {
 .pane-head strong {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.file-row.folder svg {
-  color: var(--muted);
-}
-.folder svg:first-child {
-  margin-right: -4px;
-}
-.folder svg:nth-child(2) {
-  color: var(--sub);
-  fill: var(--ghost);
-}
-.file-row.root-row {
-  font-weight: 620;
-  color: var(--text);
-  font-size: 13.6px;
-}
-.file-row.root-row svg:nth-child(2) {
-  color: var(--soft);
 }
 .file-row.selected,
 .workspace-row.current {
@@ -349,8 +317,7 @@ aside {
 }
 .workspaces {
   padding: 0 10px 15px;
-  border-top: 1px solid var(--line);
-  max-height: 34%;
+  max-height: 27%;
   overflow: auto;
 }
 .workspaces .side-heading {
@@ -458,14 +425,21 @@ aside {
   padding: 8px;
   gap: 10px;
 }
+.stage-area {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--grid) 0.85px, transparent 1.15px);
+}
 .canvas {
+  min-width: 0;
   isolation: isolate;
   position: relative;
   overflow: hidden;
   flex: 1;
   touch-action: none;
-  background-color: var(--canvas);
-  background-image: radial-gradient(circle, var(--grid) 0.85px, transparent 1.15px);
   cursor: default;
 }
 .world {
