@@ -1,0 +1,52 @@
+{
+  "name": "nexus-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Code is connected. Your editor should be too.",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "vite build && esbuild desktop/main.ts desktop/preload.ts --outdir=dist --out-extension:.js=.cjs --bundle --platform=node --external:electron --format=cjs --target=node22",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit && tsc -p example",
+    "test": "tsx --test tests/*.test.ts && tsx --test example/tests/*.test.ts",
+    "test:desktop": "npm run build && node tests/desktop.mjs",
+    "web": "vite --host 0.0.0.0 --port 3000",
+    "bundle:linux": "npm run build && node scripts/bundle.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@fontsource-variable/inter": "6.0.2",
+    "@fontsource-variable/jetbrains-mono": "6.0.2",
+    "@lezer/highlight": "1.2.5",
+    "diff": "10.0.1",
+    "lucide-react": "1.97.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.3",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "tsx": "4.23.18",
+    "vite": "8.4.6"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
