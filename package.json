@@ -12,7 +12,7 @@
     "build": "vite build && esbuild desktop/main.ts desktop/preload.ts --outdir=dist --out-extension:.js=.cjs --bundle --platform=node --external:electron --format=cjs --target=node22 && node scripts/icons.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit && tsc -p example",
-    "test": "tsx --test tests/*.test.ts && tsx --test example/tests/*.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts example/tests/*.test.ts",
     "test:desktop": "npm run build && node tests/desktop.mjs",
     "web": "vite --host 0.0.0.0 --port 3000",
     "bundle:linux": "npm run build && node scripts/bundle.mjs",
@@ -20,7 +20,8 @@
     "dev": "npm run build:site && npm run serve:site",
     "build:site": "npm run build && node scripts/site.mjs",
     "serve:site": "node scripts/serve.mjs",
-    "test:site": "node tests/site.mjs"
+    "test:site": "node tests/site.mjs",
+    "dist:native": "npm run build && node scripts/native-package.mjs && electron-builder --publish never"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -54,6 +55,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.3",
+    "electron-builder": "26.18.1",
     "esbuild": "0.28.2",
     "playwright": "1.66.1",
     "prettier": "3.10.3",

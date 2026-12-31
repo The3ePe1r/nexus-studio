@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session, Menu } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { mkdir, cp } from 'node:fs/promises'
+import { mkdir, cp, access } from 'node:fs/promises'
 import { branch } from './git'
 import { ProjectRoot } from './project'
 const url = pathToFileURL(join(__dirname, 'index.html')).href
@@ -61,11 +61,21 @@ app.whenReady().then(async () => {
           throw err
         },
       )
-      if (created)
-        await cp(join(app.getAppPath(), 'example'), folder, {
+      if (created) {
+        const bundled = join(process.resourcesPath, 'example')
+        const source =
+          app.isPackaged &&
+          (await access(bundled).then(
+            () => true,
+            () => false,
+          ))
+            ? bundled
+            : join(app.getAppPath(), 'example')
+        await cp(source, folder, {
           recursive: true,
           filter: (f) => !f.split(/[\\/]/).includes('node_modules'),
         })
+      }
     } else {
       const result = await dialog.showOpenDialog(w, {
         properties: ['openDirectory'],

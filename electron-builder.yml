@@ -1,0 +1,43 @@
+appId: studio.nexus.editor
+productName: Nexus Studio
+asar: false
+npmRebuild: false
+directories:
+  app: release/native-app
+  output: release/installers
+files:
+  - dist/**/*
+  - LICENSE
+  - README.md
+  - THIRD-PARTY-NOTICES.txt
+extraResources:
+  - from: release/native-app/example
+    to: example
+    filter:
+      - '**/*'
+win:
+  target: nsis
+  icon: dist/branding/nexus.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  icon: dist/branding/nexus.icns
+  identity: '-'
+  notarize: false
+linux:
+  target:
+    - AppImage
+    - deb
+  executableName: nexus-studio
+  syncDesktopName: true
+  category: Development
+  icon: dist/branding/icon-512.png
+  maintainer: The3ePe1r <The3ePe1r@users.noreply.github.com>
+deb:
+  compression: gz
+artifactName: Nexus-Studio-${version}-${os}-${arch}.${ext}

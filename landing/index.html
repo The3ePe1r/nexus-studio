@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#080a0e" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
+      content="default-src 'self'; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
     />
     <title>Nexus Studio — A canvas IDE with 144 language modes</title>
     <meta
@@ -226,6 +226,14 @@
           ></a>
         </div>
         <div class="platforms"></div>
+        <p>
+          <a
+            class="text-link"
+            href="https://github.com/The3ePe1r/nexus-studio/releases"
+            data-fa="همهٔ نسخه‌ها در GitHub"
+            >All releases on GitHub</a
+          >
+        </p>
         <p
           class="security"
           data-fa="بسته‌ها قابل حمل‌اند. نسخهٔ ویندوز امضای ناشر ندارد و نسخهٔ مک با امضای محلی، بدون تأیید اپل است. ممکن است سیستم‌عامل مانع اجرا شود. فقط نسخهٔ Linux x64 در محیط بومی آزمایش شده است."
@@ -294,11 +302,10 @@
           <details>
             <summary data-fa="کدام نسخه را دانلود کنم؟">Which build should I download?</summary>
             <p
-              data-fa="برای استفاده بدون نصب، نسخهٔ وب را باز کنید. فایل ZIP سبک روی مک، ویندوز و لینوکس به Node.js 24 نیاز دارد و در اولین اجرا نسخهٔ مناسب Electron را دریافت می‌کند."
+              data-fa="نسخهٔ نصبی مستقل را از GitHub Releases دانلود کنید؛ برای استفاده بدون نصب، نسخهٔ وب را باز کنید. فایل ZIP سبک مخصوص توسعه‌دهندگان است و به Node.js نیاز دارد."
             >
-              Open the web IDE to start without installing anything. The compact ZIP for macOS, Windows
-              and Linux needs Node.js 24. It downloads the right Electron build for your device on first
-              launch.
+              Choose a standalone installer from GitHub Releases, or open the web IDE without installing
+              anything. The compact source ZIP is for developers and needs Node.js.
             </p>
           </details>
         </div>

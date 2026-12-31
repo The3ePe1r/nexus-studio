@@ -10,6 +10,16 @@ Open a local project, arrange multiple views of the same files and follow depend
 
 ![Nexus Studio showing the authentication workspace](landing/assets/studio.png)
 
+## Desktop downloads
+
+[GitHub Releases](https://github.com/The3ePe1r/nexus-studio/releases) contains the independently packaged desktop installers when the release workflow has completed:
+
+- Windows x64: NSIS setup (.exe)
+- macOS Intel and Apple Silicon: disk images (.dmg)
+- Linux x64: AppImage and Debian package (.deb)
+
+These packages include Electron and do not require Node.js or npm. Windows installers are unsigned; macOS builds are ad-hoc signed, not notarized. Check the SHA256SUMS.txt supplied with the release. The build workflow runs tests and launches the packaged editor before publishing.
+
 ## Quick start
 
 Use Node.js 24 and npm. Clone the project and start the desktop app.

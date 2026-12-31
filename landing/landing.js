@@ -145,6 +145,40 @@ const system =
 const names = { macos: 'macOS', windows: 'Windows', linux: 'Linux' }
 const get = $('#get')
 const supported = window.downloads || {}
+let nativeRelease = null
+const releaseRepo = 'https://github.com/The3ePe1r/nexus-studio/releases'
+const releaseAPI = 'https://api.github.com/repos/The3ePe1r/nexus-studio/releases/latest'
+const isReleaseAsset = (a) =>
+  typeof a.browser_download_url === 'string' &&
+  a.browser_download_url.startsWith(releaseRepo + '/download/') &&
+  typeof a.size === 'number' &&
+  a.size > 0
+function nativeDownload(os, name, arch, label) {
+  const pattern = new RegExp(
+    '^Nexus-Studio-[0-9.]+-' +
+      { macos: 'mac', windows: 'win', linux: 'linux' }[os] +
+      '-' +
+      (arch === 'x64' ? '(x64|x86_64|amd64)' : 'arm64') +
+      '\\.(exe|dmg|AppImage|deb)$',
+  )
+  const assets = nativeRelease.assets.filter((a) => pattern.test(a.name) && isReleaseAsset(a))
+  return assets
+    .map((a) => {
+      const link = document.createElement('a')
+      link.dir = 'ltr'
+      link.href = a.browser_download_url
+      link.setAttribute('download', '')
+      const format = a.name.split('.').pop()
+      link.setAttribute('aria-label', name + ' ' + label + ' ' + format)
+      link.append(document.createTextNode(label))
+      const small = document.createElement('small')
+      small.textContent = format.toUpperCase() + ' · ' + Math.ceil(a.size / 1048576) + ' MB'
+      link.append(small)
+      link.insertAdjacentHTML('beforeend', icon('down'))
+      return link.outerHTML
+    })
+    .join('')
+}
 const compact = window.compactRelease
 if (compact) {
   $('#compact-release').hidden = false
@@ -165,7 +199,7 @@ function translate(value) {
   document.title = fa
     ? 'نکسوس استودیو | محیط توسعه با ۱۴۴ حالت زبان و قالب'
     : 'Nexus Studio — A canvas IDE with 144 language modes'
-  const mobile = system === 'mobile' || (!compact && !Object.keys(supported).length)
+  const mobile = system === 'mobile' || (!compact && !nativeRelease && !Object.keys(supported).length)
   const target = names[system] && innerWidth > 610 ? names[system] : ''
   get.href = mobile ? './ide/' : '#downloads'
   get.innerHTML =
@@ -204,6 +238,7 @@ function translate(value) {
                 : arch === 'x64'
                   ? 'x64'
                   : 'ARM64'
+            if (nativeRelease) return nativeDownload(os, name, arch, label)
             if (!supported[file])
               return (
                 '<a aria-disabled="true">' +
@@ -235,10 +270,42 @@ function translate(value) {
       )
     })
     .join('')
-  $('.checksum').hidden = $('.security').hidden = $('.platforms').hidden = !Object.keys(supported).length
+  $('.checksum').hidden =
+    $('.security').hidden =
+    $('.platforms').hidden =
+      !nativeRelease && !Object.keys(supported).length
+  if (nativeRelease) {
+    const checksum = nativeRelease.assets.find((a) => a.name === 'SHA256SUMS.txt' && isReleaseAsset(a))
+    $('.checksum').hidden = !checksum
+    if (checksum) $('.checksum').href = checksum.browser_download_url
+    $('#compact-release').hidden = true
+    $('.security').textContent = fa
+      ? 'نصب‌کننده‌های مستقل؛ به Node.js نیاز ندارند. ویندوز بدون امضای ناشر و مک با امضای محلی و بدون تأیید اپل ارائه می‌شوند.'
+      : 'Standalone installers; no Node.js required. Windows is unsigned. macOS is ad-hoc signed and not notarized.'
+  }
 }
 const requested = new URLSearchParams(location.search).get('lang')
 translate((requested || localStorage.getItem(langKey)) === 'fa')
+if (location.protocol === 'https:') {
+  fetch(releaseAPI, { credentials: 'omit' })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((release) => {
+      if (
+        !release ||
+        !Array.isArray(release.assets) ||
+        !release.assets.some(
+          (a) =>
+            /^Nexus-Studio-[0-9.]+-(mac|win|linux)-(x64|x86_64|amd64|arm64)\.(exe|dmg|AppImage|deb)$/.test(
+              a.name,
+            ) && isReleaseAsset(a),
+        )
+      )
+        return
+      nativeRelease = release
+      translate(fa)
+    })
+    .catch(() => {})
+}
 matchMedia('(max-width:610px)').addEventListener('change', () => translate(fa))
 $('#language').onclick = () => {
   translate(!fa)
