@@ -25,6 +25,8 @@ test('disk writes, UTF-8, conflicts, traversal and link escapes', async (t) => {
   const original = '\uFEFF// سلام\r\n'
   await writeFile(file, original, { mode: 0o640 })
   await chmod(file, 0o640)
+  const initialMode = (await stat(file)).mode & 0o777
+  if (process.platform !== 'win32') assert.equal(initialMode, 0o640)
   await writeFile(outside, 'secret')
   await symlink('../a.ts', join(root, 'escape.ts'))
   await link(outside, join(root, 'hard.ts'))
@@ -49,12 +51,12 @@ test('disk writes, UTF-8, conflicts, traversal and link escapes', async (t) => {
   }
   await project.save(key, original, 'new')
   assert.equal(await readFile(file, 'utf8'), 'new')
-  assert.equal((await stat(file)).mode & 0o777, 0o640)
+  assert.equal((await stat(file)).mode & 0o777, initialMode)
   await writeFile(file, 'external')
   await assert.rejects(project.save(key, 'new', 'lost'), /External change/)
   assert.equal(await project.read(key), 'external')
   await rename(join(root, 'src'), join(root, 'old'))
-  await symlink('..', join(root, 'src'))
+  await symlink('..', join(root, 'src'), 'dir')
   await assert.rejects(project.read(key))
   await assert.rejects(project.save(key, 'secret', 'changed'))
   assert.equal(await readFile(outside, 'utf8'), 'secret')
@@ -73,6 +75,6 @@ test('Git metadata is read only, explicit and cannot follow a worktree pointer o
   assert.equal(await branch(repo), 'feature/login')
   await assert.rejects(repo.save('.git/HEAD', '', ''))
   await rename(dir, join(base, 'metadata'))
-  await symlink('../metadata', dir)
+  await symlink('../metadata', dir, 'dir')
   await assert.rejects(branch(repo))
 })

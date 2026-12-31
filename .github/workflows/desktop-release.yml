@@ -10,6 +10,10 @@ on:
       - 'scripts/native-package.mjs'
       - 'package.json'
       - 'package-lock.json'
+      - 'tests/**'
+      - 'desktop/**'
+      - 'src/**'
+      - 'core/**'
 permissions:
   contents: read
 jobs:
