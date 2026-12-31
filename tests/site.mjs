@@ -35,6 +35,19 @@ try {
   watch(page)
   await mkdir('.local', { recursive: true })
   await page.goto(origin)
+  const repo = 'https://github.com/The3ePe1r/nexus-studio'
+  assert.equal(await page.locator('nav .source-link').getAttribute('href'), repo)
+  assert.equal(
+    await page.locator('.source-links a').last().getAttribute('href'),
+    repo + '/blob/main/LICENSE',
+  )
+  const compact = await page.locator('#lite-zip').getAttribute('href')
+  if (compact?.startsWith('./desktop/')) {
+    const response = await fetch(new URL(compact, origin))
+    assert.ok(response.ok)
+    const zip = unzipSync(new Uint8Array(await response.arrayBuffer()))
+    assert.equal(strFromU8(zip['Nexus-Studio/LICENSE']), await readFile('LICENSE', 'utf8'))
+  }
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(230)
   await page.screenshot({ path: '.local/landing-en.png' })
@@ -44,7 +57,7 @@ try {
   assert.match(await page.locator('h1').innerText(), /متصل/)
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: '.local/landing-fa.png' })
-  for (const width of [320, 375, 610, 700, 825, 970, 1200, 1440]) {
+  for (const width of [320, 375, 610, 700, 825, 871, 970, 1200, 1440]) {
     await page.setViewportSize({ width, height: 910 })
     for (let lang = 0; lang < 2; lang++) {
       assert.ok(

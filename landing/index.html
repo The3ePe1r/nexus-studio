@@ -77,6 +77,9 @@
           <a href="#wiring" data-fa="اتصال زنده">Live Wiring</a>
           <a href="#downloads" data-fa="دانلود">Downloads</a>
           <a href="#faq" data-fa="پرسش‌ها">FAQ</a>
+          <a class="source-link" href="https://github.com/The3ePe1r/nexus-studio" dir="ltr"
+            >GitHub<svg aria-hidden="true"><use href="#out" /></svg
+          ></a>
         </nav>
         <div class="nav-actions">
           <button id="language" aria-label="فارسی / English">
@@ -291,10 +294,11 @@
           <details>
             <summary data-fa="کدام نسخه را دانلود کنم؟">Which build should I download?</summary>
             <p
-              data-fa="برای مک‌های سری M از Apple silicon و برای مک‌های قدیمی‌تر از Intel استفاده کنید. در ویندوز یا لینوکس پردازنده‌های Intel و AMD به x64 و پردازنده‌های ARM به ARM64 نیاز دارند."
+              data-fa="برای استفاده بدون نصب، نسخهٔ وب را باز کنید. فایل ZIP سبک روی مک، ویندوز و لینوکس به Node.js 24 نیاز دارد و در اولین اجرا نسخهٔ مناسب Electron را دریافت می‌کند."
             >
-              Choose Apple silicon for M-series Macs or Intel for older Macs. On Windows and Linux,
-              choose x64 for Intel and AMD processors, or ARM64 for ARM devices.
+              Open the web IDE to start without installing anything. The compact ZIP for macOS, Windows
+              and Linux needs Node.js 24. It downloads the right Electron build for your device on first
+              launch.
             </p>
           </details>
         </div>
@@ -303,7 +307,16 @@
     <footer class="wrap">
       <a class="wordmark" href="#top" dir="ltr"
         ><svg><use href="#logo" /></svg>Nexus Studio</a
-      ><a href="#top" data-fa="بازگشت به بالا ↑">Back to top ↑</a>
+      >
+      <div class="source-links">
+        <a href="https://github.com/The3ePe1r/nexus-studio" data-fa="کد منبع در GitHub"
+          >Source on GitHub</a
+        >
+        <a href="https://github.com/The3ePe1r/nexus-studio/blob/main/LICENSE" data-fa="مجوز MIT"
+          >MIT license</a
+        >
+      </div>
+      <a href="#top" data-fa="بازگشت به بالا ↑">Back to top ↑</a>
     </footer>
     <dialog id="viewer">
       <form method="dialog">

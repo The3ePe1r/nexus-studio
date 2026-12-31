@@ -666,6 +666,20 @@ footer {
   padding-block: 47px;
   justify-content: space-between;
 }
+.source-link,
+.source-links {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.source-link svg {
+  width: 14px;
+  height: 14px;
+}
+.source-links {
+  gap: 22px;
+}
+.source-links,
 footer > a:last-child {
   font-size: 13px;
   color: var(--soft);
@@ -929,10 +943,26 @@ body:has(dialog[open]) {
     font-size: 16px;
   }
   footer {
+    flex-wrap: wrap;
+    row-gap: 22px;
     padding-block: 30px;
   }
   .block p {
     font-size: 15px;
+  }
+}
+@media (max-width: 610px) {
+  .source-links {
+    order: 1;
+    width: 100%;
+  }
+}
+@media (min-width: 871px) and (max-width: 1050px) {
+  nav {
+    gap: 18px;
+  }
+  .nav-actions {
+    gap: 14px;
   }
 }
 @media (max-width: 362px) {
