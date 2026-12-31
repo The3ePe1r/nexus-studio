@@ -1,4 +1,4 @@
-# Nexus Studio · MVP 0.3.0
+# Nexus Studio · MVP 0.4.0
 
 **Code is connected. Your editor should be too.**
 
@@ -21,6 +21,12 @@ npm start
 - **Live Wiring** handles specific JavaScript and TypeScript imports, function calls and JSX patterns. It never executes project code. Press Ctrl+Shift+L to choose endpoints, then review the proposed diff.
 
 Builds, dependencies, test recordings and user projects stay out of the repository. The desktop packages are built separately. See the Persian guide below for packaging, keyboard controls, safety limits and the wiring exercise.
+
+## Languages
+
+Open UTF-8 text with any extension or no extension. Click the bottom bar language or press Ctrl+Shift+M to search 144 CodeMirror modes. This count includes dialects and templates. Highlighting loads on demand. The browser needs a connection the first time it fetches an additional mode. Unrecognized files open as plain text with word completion.
+
+Vue, Svelte, JSX, TSX and Angular templates have dedicated modes. Astro uses HTML highlighting, MDX uses Markdown, and Blade uses PHP. The Outline panel navigates selected declarations such as Python classes, Rust functions, Java methods and Go types. It skips files over 150,000 characters and shows at most 200 entries. Other languages may have no outline. Selecting a mode does not enable compilation, debugging, type analysis or Live Wiring for that language.
 
 ## راهنمای فارسی
 
@@ -60,6 +66,10 @@ npm run serve:site
 در نسخهٔ وب با Open project می‌توانید فایل یا پوشه را به صورت کپی وارد کنید. با Export ZIP فقط فایل‌های مجاز واردشده همراه تغییرات دریافت می‌شوند. ساختار زیرپوشه‌ها در ورود پوشه حفظ می‌شود. این مسیر فایل اصلی را تغییر نمی‌دهد و کپی‌ها پس از خروج از صفحه از دست می‌روند. ویرایش درجا فقط در مرورگرهای دارای قابلیت انتخاب پوشه و با مجوز نوشتن در دسترس است. نسخهٔ دسکتاپ برای پروژه‌های واقعی کنترل بیشتری روی مسیرها و تداخل نوشتن دارد.
 
 برای ساخت توزیع کامل روی Linux با Node 24، tar و zip، از `npm run bundle:all` و سپس `npm run build:site` استفاده کنید. برای بسته‌های macOS ابزار [rcodesign](https://github.com/indygreg/apple-platform-rs) نسخهٔ ۰٫۲۹ روی PATH یا مسیر اجرایی آن در متغیر RCODESIGN لازم است. برای یک هدف پس از build از `node scripts/distribute.mjs windows-x64` یا یکی از اهداف متناظر با macos، linux و arm64 استفاده کنید. بسته‌ها و فایل SHA256SUMS.txt در release/product/downloads قرار می‌گیرند. در صورت استفاده از آرشیوهای محلی Electron، پوشهٔ آن‌ها را با ELECTRON_ZIP_DIR مشخص کنید. تطبیق SHA-256 پیش از استخراج انجام می‌شود. خروجی لندینگ بدون بسته‌های محلی هم از نسخهٔ وب پشتیبانی می‌کند. برای بررسی نسخهٔ کامل از `npm run test:site` و `python3 scripts/check_archives.py` استفاده کنید. دستور قدیمی bundle:linux نیز برای خروجی تکی قبلی باقی مانده است.
+
+## زبان‌ها و فریم‌ورک‌ها
+
+از نام زبان پایین پنجره یا Ctrl+Shift+M برای جست‌وجو میان ۱۴۴ حالت شامل زبان‌ها، گویش‌ها و قالب‌ها استفاده کنید. انتخاب در پروژه ذخیره می‌شود و همهٔ پنجره‌های همان فایل آن را به اشتراک می‌گذارند. در وب، بار اول برای دریافت حالت‌های اضافی اتصال اینترنت لازم است. فایل ناشناخته به صورت متن ساده با تکمیل کلمه باز می‌شود. پنل Outline برای بعضی زبان‌ها از جمله Python، Go، Rust و Java محل تعریف‌های قابل تشخیص را نشان می‌دهد. تشخیص نوع فایل و رنگ‌بندی، به معنی اجرای پروژه یا اعتبارسنجی نوع در همهٔ زبان‌ها نیست.
 
 ## آزمایش دستی Live Wiring
 
@@ -122,7 +132,7 @@ npm run serve:site
 ### امنیت و نگهداری داده
 
 - برنامهٔ دسکتاپ از IPC محدود، context isolation، sandbox رندرر، محدودیت ناوبری و CSP محلی استفاده می‌کند. برای محتوای برنامه درخواست شبکهٔ HTTP و WebSocket بسته است. رابط به Node یا shell دسترسی مستقیم ندارد. دستورات، hookها، تنظیمات اجرایی و وابستگی‌های پروژهٔ انتخابی اجرا نمی‌شوند.
-- دسترسی خواندن و نوشتن محدود به فایل‌های موجود UTF-8 با پسوندهای js، jsx، ts، tsx، json، css، md و markdown در فهرست پروژه است. مسیرهای مخفی، خروجی‌های شناخته‌شده، node_modules، فایل باینری، symlink و فایل چندپیوندی پذیرفته نمی‌شوند. متادیتای Git فقط به درخواست صریح خوانده می‌شود. در لینوکس دایرکتوری‌ها با descriptor و O_NOFOLLOW باز می‌شوند. در سیستم‌های دیگر بررسی lstat و realpath جایگزین می‌شود و این مسیرها در این تحویل آزمایش نشده‌اند.
+- دسترسی خواندن و نوشتن محدود به فایل‌های موجود UTF-8 با هر پسوند یا بدون پسوند در فهرست پروژه است. مسیرهای مخفی، خروجی‌های شناخته‌شده، node_modules، فایل باینری، symlink و فایل چندپیوندی پذیرفته نمی‌شوند. متادیتای Git فقط به درخواست صریح خوانده می‌شود. در لینوکس دایرکتوری‌ها با descriptor و O_NOFOLLOW باز می‌شوند. در سیستم‌های دیگر بررسی lstat و realpath جایگزین می‌شود و این مسیرها در این تحویل آزمایش نشده‌اند.
 - ذخیره از فایل موقت هم‌پوشه، sync، بررسی مجدد محتوای قبلی و rename استفاده می‌کند. تغییر بیرونی فایل باز هنگام بازگشت به پنجره، به‌طور دوره‌ای و هنگام ذخیره بررسی می‌شود. Compare امکان بررسی تفاوت و بارگذاری مجدد با تصمیم کاربر را می‌دهد. قفل انحصاری در برابر پردازه‌های خارجی وجود ندارد. بین آخرین بررسی و rename یک بازهٔ رقابت کوچک باقی می‌ماند. مجوزهای معمول فایل حفظ می‌شوند ولی ACL و متادیتای خاص تضمین نمی‌شوند.
 - چیدمان و تم در localStorage برنامه ذخیره می‌شوند. فایل‌های ذخیره‌نشده در حافظه‌اند. خروج عادی و تعویض پروژه با تغییر ذخیره‌نشده هشدار دارند. بازیابی متن بعد از crash و ذخیرهٔ خودکار متن وجود ندارد.
 - `npm run web` صرفاً برای توسعهٔ رابط است. نمونه در مرورگر در localStorage ذخیره می‌شود. انتخاب پوشهٔ واقعی به File System Access API و مجوز مرورگر وابسته است. تضمین‌های descriptor، rename و Git مخصوص نسخهٔ دسکتاپ‌اند.
@@ -157,3 +167,9 @@ Type Check خود برنامه و نمونه را بررسی می‌کند. تس
 - برای برگشت از فلش بالا، مسیر بالای پنل یا Backspace استفاده کنید. آیکون مکعب شما را به ریشهٔ پروژه می‌برد. دکمهٔ Tree view ساختار درختی را باز می‌کند. جست‌وجوی داخل پنل فقط نام و مسیر فایل‌های شاخهٔ جاری را فیلتر می‌کند. Ctrl+K همچنان کل پروژه را جست‌وجو می‌کند.
 - با کشیدن زبانهٔ Explorer، پنل را شناور کنید. رها کردن کنار چپ یا راست پنجره، برای پنل در آن لبه فضا رزرو می‌کند. وقتی پنل را روی بخش میانی رها کنید، می‌تواند روی کد قرار بگیرد. دکمهٔ منفی آن را به یک زبانهٔ کوچک تبدیل می‌کند. مسیر، نمای درختی یا پوشه‌ای، وضعیت جمع شدن و موقعیت پنل به‌صورت محلی برای هر پروژه حفظ می‌شوند.
 - برای یافتن فایل فعال Ctrl+Shift+E را بزنید. وقتی پنل فوکوس دارد با کلیدهای جهت حرکت کنید، با Enter انتخاب کنید و با / فیلتر را باز کنید. Ctrl+B پنل و بخش Workspaces را پنهان یا آشکار می‌کند. هیچ‌یک از این جابه‌جایی‌ها تغییری در پوشه‌های واقعی پروژه ایجاد نمی‌کند.
+
+## Compact desktop download and hosting
+
+`npm run build:site` builds the landing page, web IDE and a cross-platform app ZIP in `release/product/desktop/`. This ZIP contains compiled code, the example, notices, an npm lockfile and a pinned Electron dependency. Extract it, install Node.js 24 and run `npm ci --ignore-scripts` followed by `npm start` inside the extracted folder. The initial launch downloads Electron for the local operating system and architecture. For an offline distribution, build the native archives separately.
+
+The Vercel configuration publishes only `release/product`. The production web paths are `/` and `/ide/`. Exclude offline archives when deploying a prebuilt site. To serve the compact ZIP from Supabase Storage, upload the generated ZIP to a public-read bucket with administrator-only writes. Set the build variable `SUPABASE_RELEASE_URL` to the public Storage folder URL ending in a slash. The build checks the HTTPS origin, file name and SHA-256 against the locally generated ZIP before enabling that link. Without the variable the ZIP is served directly from the site. Never set an administrative key in the app or in a public environment variable.

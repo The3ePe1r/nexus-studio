@@ -3,13 +3,35 @@ export type Project = { name: string; key: string; files: Sources; skipped: numb
 export const isScript = (path: string) => /\.[jt]sx?$/i.test(path)
 export const nameOf = (p: string) => p.split('/').at(-1)!
 export const folderOf = (p: string) => p.split('/').slice(0, -1).join('/')
-export const ignored = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'target', 'vendor'])
+export const ignored = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  'out',
+  'coverage',
+  'target',
+  'vendor',
+  'venv',
+  '__pycache__',
+  'bower_components',
+  'Pods',
+  'DerivedData',
+])
 export const permitted = (s: string) =>
-  !!s && !s.startsWith('.') && !ignored.has(s) && !/[\\/:\x00-\x1f]/.test(s) && !/[. ]$/.test(s)
-export const accepted = (s: string) =>
-  permitted(s) &&
-  /\.(tsx?|jsx?|json|css|md|markdown)$/i.test(s) &&
-  !/(?:\.min\.js|package-lock\.json)$/i.test(s)
+  !!s &&
+  !s.startsWith('.') &&
+  !ignored.has(s) &&
+  !Object.hasOwn(Object.prototype, s) &&
+  !/[\\/:\x00-\x1f]/.test(s) &&
+  !/[. ]$/.test(s)
+// Unknown extensions and extensionless scripts are allowed. Check bytes separately on every read.
+const excluded =
+  /\.(?:min\.(?:js|css)|map|lock|pem|p12|pfx|key|jks|kdbx|der|cer|crt|gpg|asc|pdf|png|jpe?g|gif|ico|icns|webp|avif|heic|bmp|tiff?|mp[34]|avi|mpe?g|mov|wav|ogg|webm|woff2?|ttf|otf|eot|class|pyc|o|a|wasm|bin|exe|dylib|so|dll|jar|zip|tar|gz|tgz|7z|rar|xz|bz2|db|sqlite3?|docx?|xlsx?|pptx?)$/i
+const privateName =
+  /^(?:id_(?:rsa|dsa|ed25519|ecdsa)|credentials(?:\.json)?|secrets?\.(?:yml|yaml|json)|(?:package-lock|npm-shrinkwrap)\.json|pnpm-lock\.yaml)$/i
+export const accepted = (s: string) => permitted(s) && !excluded.test(s) && !privateName.test(s)
+export const validText = (s: string) =>
+  !/[\x00-\x08\x0e-\x1f\x7f]/.test(s) && !/^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/m.test(s)
 export const limits = { files: 1500, bytes: 12 * 1024 * 1024, file: 512 * 1024, depth: 24 }
 export type SymbolInfo = {
   name: string

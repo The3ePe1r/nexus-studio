@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from 'fflate'
-import { accepted, limits, permitted, type Project, type Sources } from './model'
+import { accepted, validText, limits, permitted, type Project, type Sources } from './model'
 type Upload = Pick<File, 'webkitRelativePath' | 'name' | 'size' | 'arrayBuffer'>
 export async function importCopies(list: Upload[]): Promise<Project> {
   const files: Sources = Object.create(null)
@@ -26,7 +26,7 @@ export async function importCopies(list: Upload[]): Promise<Project> {
       const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         await item.arrayBuffer(),
       )
-      if (text.includes('\0')) throw Error('Binary')
+      if (!validText(text)) throw Error('Binary')
       files[key] = text
       total += item.size
       count++

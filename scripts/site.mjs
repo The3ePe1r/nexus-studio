@@ -1,3 +1,4 @@
+import { lite } from './lite.mjs'
 import { cp, mkdir, readdir, readFile, writeFile, stat, copyFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 const out = 'release/product'
@@ -9,7 +10,15 @@ for (const name of await readdir(out + '/downloads')) {
   if (/^Nexus-Studio-(macos|linux|windows)-(x64|arm64)\.(zip|tar\.gz)$/.test(name))
     availability[name] = (await stat(out + '/downloads/' + name)).size
 }
-await writeFile(out + '/availability.js', 'window.downloads=' + JSON.stringify(availability))
+await rm(out + '/desktop', { recursive: true, force: true })
+const compact = await lite(out)
+await writeFile(
+  out + '/availability.js',
+  'window.downloads=' +
+    JSON.stringify(availability) +
+    ';window.compactRelease=' +
+    JSON.stringify(compact),
+)
 for (const [name, from] of [
   ['inter.woff2', 'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'],
   [
@@ -60,11 +69,26 @@ for (const path of (await readdir(app, { recursive: true })).sort()) {
   precache.push('./' + path.replaceAll('\\', '/'))
   hash.update(await readFile(app + '/' + path))
 }
+// The entry document names static imports. Lazy language chunks are cached on first use.
+const shell = precache.filter(
+  (path) =>
+    !path.endsWith('.js') ||
+    path === './install.js' ||
+    path.includes('/intelligence.worker-') ||
+    index.includes(path),
+)
 const worker = await readFile('scripts/offline.js', 'utf8')
 const key = hash.update(worker).digest('hex').slice(0, 16)
 await writeFile(
   app + '/sw.js',
-  'const build="' + key + '",assets=' + JSON.stringify(precache) + ';\n' + worker,
+  'const build="' +
+    key +
+    '",assets=' +
+    JSON.stringify(precache) +
+    ',shell=' +
+    JSON.stringify(shell) +
+    ';\n' +
+    worker,
 )
 console.log(
   'Built landing and IDE at ' + out + ', ' + Object.keys(availability).length + ' desktop downloads',

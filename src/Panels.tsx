@@ -1,6 +1,8 @@
+import { useState, useEffect } from 'react'
+import { syntax, outline, type Entry } from '../core/syntax'
 import Markdown from 'react-markdown'
 import { CheckCircle2, Braces, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { resolveLocal, type Sources, type Graph } from '../core/model'
+import { isScript, resolveLocal, type Sources, type Graph } from '../core/model'
 import { inspectJSON } from '../core/json'
 function Tree({ data, field, depth = 0 }: { data: any; field: string; depth?: number }) {
   if (depth > 30) return <span>…</span>
@@ -23,6 +25,7 @@ function Tree({ data, field, depth = 0 }: { data: any; field: string; depth?: nu
   )
 }
 type Props = {
+  mode: string
   path: string
   files: Sources
   graph: Graph
@@ -101,7 +104,51 @@ function Styles({ text, edit }: { text: string; edit: (s: string) => void }) {
     </>
   )
 }
-export function Panel({ path, files, graph, open, edit }: Props) {
+function Outline({ path, mode, open, files }: Pick<Props, 'path' | 'mode' | 'files' | 'open'>) {
+  const text = files[path]
+  const [items, setItems] = useState<Entry[]>([])
+  useEffect(() => {
+    let active = true
+    setItems([])
+    const d = syntax(mode)
+    if (!d || text.length > 150000) return
+    const timer = setTimeout(
+      () =>
+        d
+          .load()
+          .then((s) => {
+            if (active) setItems(outline(s, text))
+          })
+          .catch(() => {}),
+      180,
+    )
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [text, mode])
+  return (
+    <div className="panel">
+      <h4>{mode}</h4>
+      <p>
+        {text.split('\n').length} lines · {new TextEncoder().encode(text).byteLength.toLocaleString()}{' '}
+        bytes
+      </p>
+      <h4>Outline</h4>
+      {items.length ? (
+        items.map((item, i) => (
+          <button key={i} title={item.kind} onClick={() => open(path, item.line)}>
+            {item.name} <small>L{item.line}</small>
+          </button>
+        ))
+      ) : (
+        <p>No outline available for this file.</p>
+      )}
+      <p>Live Wiring is available for supported JS and TS files.</p>
+    </div>
+  )
+}
+export function Panel({ path, files, graph, open, edit, mode }: Props) {
   const text = files[path]
   if (path.endsWith('.json')) {
     const result = inspectJSON(path, files)
@@ -153,6 +200,7 @@ export function Panel({ path, files, graph, open, edit }: Props) {
         </Markdown>
       </div>
     )
+  if (!isScript(path)) return <Outline path={path} mode={mode} files={files} open={open} />
   return (
     <div className="panel">
       <h4>Symbols</h4>

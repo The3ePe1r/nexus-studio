@@ -13,7 +13,10 @@ let browser
 const errors = []
 function watch(page) {
   page.setDefaultTimeout(15000)
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (e) => {
+    console.error(e.stack)
+    errors.push(e.message)
+  })
   page.on('console', (m) => {
     if (m.type() === 'error') console.warn(m.text().slice(0, 220))
   })
@@ -96,6 +99,35 @@ try {
   await page.locator('.wire-label').nth(1).waitFor()
   await page.context().setOffline(false)
   console.log('✓ Installation of web shell and reload with TypeScript graph offline')
+  await page.getByTitle('Open project (Ctrl O)').click()
+  const sourcePicker = page.waitForEvent('filechooser')
+  await page.getByText('Import files', { exact: true }).click()
+  await (
+    await sourcePicker
+  ).setFiles([
+    {
+      name: 'hello.py',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('class Greeter:\n    def greet(self): pass\n'),
+    },
+    { name: 'other.foo', mimeType: 'text/plain', buffer: Buffer.from('hello world') },
+  ])
+  const language = page.getByTitle('Change language mode (Ctrl Shift M)')
+  await page.locator('[data-pane="hello.py"] .cm-content span').first().waitFor()
+  assert.equal(await language.innerText(), 'Python')
+  await page.getByRole('button', { name: 'Outline', exact: true }).click()
+  await page.locator('.panel button').filter({ hasText: 'greet' }).last().click()
+  await page.keyboard.press('Control+Shift+m')
+  await page.getByLabel('Filter languages').fill('rust')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelector('.status')?.innerText.includes('Rust'))
+  await language.click()
+  await page.getByText('Detect automatically', { exact: true }).click()
+  assert.equal(await language.innerText(), 'Python')
+  assert.match(await page.locator('.cm-content').innerText(), /def greet/)
+  await page.locator('.file-row[aria-label="other.foo"]').click()
+  assert.equal(await language.innerText(), 'Plain text')
+  console.log('✓ Python highlighting and outline, keyboard language switch, plain text fallback')
   const phone = await browser.newPage({ ...devices['Pixel 5'], deviceScaleFactor: 1 })
   watch(phone)
   await phone.goto(origin)

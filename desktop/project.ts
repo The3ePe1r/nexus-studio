@@ -2,7 +2,7 @@ import { constants as flags } from 'node:fs'
 import { open, realpath, readdir, lstat, rename, unlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
-import { accepted, permitted, limits, type Project, type Sources } from '../core/model'
+import { accepted, validText, permitted, limits, type Project, type Sources } from '../core/model'
 const fail = () => {
   throw new Error('Access denied outside the selected project')
 }
@@ -65,7 +65,7 @@ export class ProjectRoot {
       const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         b.subarray(0, count),
       )
-      if (text.includes('\0')) fail()
+      if (!validText(text)) fail()
       return { text, mode: Number(s.mode) & 0o777 }
     } finally {
       await h.close()
@@ -128,7 +128,7 @@ export class ProjectRoot {
     if (this.busy.has(key)) throw conflict(key)
     if (
       typeof after !== 'string' ||
-      after.includes('\0') ||
+      !validText(after) ||
       Buffer.byteLength(after) > limits.file ||
       Buffer.from(after).toString() !== after
     )

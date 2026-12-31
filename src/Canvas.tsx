@@ -53,9 +53,11 @@ import {
 } from '../core/workspace'
 import { fileDragType, dropPosition, dropView, filePane } from '../core/navigation'
 import { Editor, type EditorHandle, type ViewCache } from './Editor'
+import { detect } from '../core/syntax'
 import { Panel } from './Panels'
 import { Glyph } from './Chrome'
 type Props = {
+  modes: Record<string, string>
   cache: ViewCache
   lift: string
   note: (s: string) => void
@@ -116,6 +118,7 @@ function Surface({
   selected: boolean
 }) {
   const { board, changed, files, dark, graph, edit, open, focus, setFocus, editors, activate } = props
+  const language = props.modes[p.path] ?? detect(p.path, files[p.path])
   const symbols = graph.symbols[p.path] ?? []
   const [list, setList] = useState(false)
   const file = nameOf(p.path),
@@ -205,6 +208,8 @@ function Surface({
           <>
             <div className="pane-main">
               <Editor
+                mode={language}
+                note={props.note}
                 cache={props.cache}
                 id={p.id}
                 ref={(el) => {
@@ -222,6 +227,7 @@ function Surface({
               />
               {p.panel && (
                 <Panel
+                  mode={language}
                   graph={graph}
                   path={p.path}
                   files={files}
@@ -246,7 +252,9 @@ function Surface({
                       ? 'Styles'
                       : file.endsWith('.json')
                         ? 'Tree'
-                        : 'Preview'}
+                        : /\.(md|markdown)$/.test(file)
+                          ? 'Preview'
+                          : 'Outline'}
                 </button>
               )}
               {list && (

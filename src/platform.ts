@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   accepted,
+  validText,
   limits,
   permitted,
   type Project,
@@ -37,7 +38,7 @@ const fileText = async (h: FileSystemFileHandle) => {
   const f = await h.getFile()
   if (f.size > limits.file) throw Error('Size limit exceeded')
   const s = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await f.arrayBuffer())
-  if (s.includes('\0')) throw Error('Binary content')
+  if (!validText(s)) throw Error('Binary content')
   return s
 }
 const web: NonNullable<Window['studio']> = {
@@ -92,6 +93,7 @@ const web: NonNullable<Window['studio']> = {
     return id === sampleKey ? sampleFiles()[path] : fileText(handles.get(path)!)
   },
   async save(id, path, before, after) {
+    if (!validText(after)) throw Error('Unsupported file content')
     if (new TextEncoder().encode(after).length > limits.file) throw Error('Size limit exceeded')
     if ((await web.read(id, path)) !== before)
       throw Error('External change. Compare with disk before saving.')

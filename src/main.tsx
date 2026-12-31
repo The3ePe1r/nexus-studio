@@ -65,6 +65,8 @@ import {
 import './motion.css'
 import './mobile.css'
 import { BrowserOpen, downloadCopies } from './Portable'
+import { readModes, detect } from '../core/syntax'
+import { SyntaxPicker } from './SyntaxPicker'
 import { importCopies } from '../core/portable'
 
 type Modal =
@@ -73,6 +75,7 @@ type Modal =
         | 'browser'
         | 'search'
         | 'settings'
+        | 'syntax'
         | 'problems'
         | 'workspace'
         | 'related'
@@ -88,16 +91,6 @@ type Modal =
 type Place = { id: string; line: number; col: number; pos: number }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const dims = (width: number) => [innerWidth - width, innerHeight - 127] as const
-const lang = (p: string) =>
-  ({
-    tsx: 'TypeScript JSX',
-    jsx: 'JavaScript JSX',
-    ts: 'TypeScript',
-    js: 'JavaScript',
-    md: 'Markdown',
-    css: 'CSS',
-    json: 'JSON',
-  })[p.split('.').at(-1)!] ?? 'Text'
 function Studio({ project, replace }: { project: Project; replace: (p: Project) => void }) {
   const pref = 'nexus.v1.' + project.key
   const cache = useRef<ViewCache>(new Map()).current
@@ -145,6 +138,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const editors = useRef(new Map<string, EditorHandle>())
   const session = layout.boards[layout.index]
   const { panes, active, zoom } = session
+  const [modes, setModes] = useState(() =>
+    readModes(localStorage.getItem(pref + '.modes'), project.files),
+  )
   const current = panes.find((p) => p.id === active)
   const [folders] = useState(() => indexFolders(Object.keys(project.files)))
   const [explorer, setExplorer] = useState(() =>
@@ -514,6 +510,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     ['Create connection', 'Ctrl Shift L', () => wire()],
     ['Undo wiring', 'Ctrl Alt Z', undoLast],
     ['New workspace', 'Ctrl Shift N', () => manage()],
+    ['Change language mode', 'Ctrl Shift M', () => current && setModal({ type: 'syntax' })],
     ['Focus file', 'Ctrl Enter', toggleFocus],
     ['Open second view', 'Ctrl \\', () => current && open(current.path, activeCursor.line, true)],
     ['Trace dependencies and related files', 'Ctrl R', trace],
@@ -559,6 +556,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               undo.at(-1)?.some((c) => c.path === current?.path && c.after === files[c.path])))
         )
           run(undoLast)
+        else if (k === 'm' && e.shiftKey && current) run(() => setModal({ type: 'syntax' }))
         else if (k === 'l' && e.shiftKey) run(() => wire())
         else if (k === 'n' && e.shiftKey) run(() => manage())
         else if (k === 'enter') run(toggleFocus)
@@ -771,6 +769,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <Canvas
               key={layout.index}
               lift={lift}
+              modes={modes}
               cache={cache}
               note={note}
               board={session}
@@ -848,8 +847,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <span>Spaces: 2</span>
             <span>UTF-8</span>
             <span>
-              <Glyph path={current.path} size={13} />
-              {lang(current.path)}
+              <button
+                title="Change language mode (Ctrl Shift M)"
+                onClick={() => setModal({ type: 'syntax' })}
+              >
+                <Glyph path={current.path} size={13} />
+                {modes[current.path] ?? detect(current.path, files[current.path])}
+              </button>
             </span>
           </>
         )}
@@ -859,6 +863,25 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         </button>
       </footer>
       {opening && <div className="overlay">Opening project…</div>}
+      {modal?.type === 'syntax' && current && (
+        <SyntaxPicker
+          auto={detect(current.path, files[current.path])}
+          selected={modes[current.path]}
+          close={close}
+          choose={(name) => {
+            const next = { ...modes }
+            if (name) next[current.path] = name
+            else delete next[current.path]
+            setModes(next)
+            try {
+              localStorage.setItem(pref + '.modes', JSON.stringify(next))
+            } catch {
+              note('Language mode is temporary. Storage unavailable.')
+            }
+            close()
+          }}
+        />
+      )}
       {modal?.type === 'wire' && (
         <Wiring
           from={modal.from}

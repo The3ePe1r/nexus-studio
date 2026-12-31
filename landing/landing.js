@@ -145,6 +145,12 @@ const system =
 const names = { macos: 'macOS', windows: 'Windows', linux: 'Linux' }
 const get = $('#get')
 const supported = window.downloads || {}
+const compact = window.compactRelease
+if (compact) {
+  $('#compact-release').hidden = false
+  $('#lite-zip').href = compact.href
+  $('#lite-zip span').textContent = 'ZIP · ' + (compact.bytes / 1048576).toFixed(1) + ' MB'
+}
 const langKey = 'nexus.language'
 let fa = false
 function translate(value) {
@@ -157,9 +163,9 @@ function translate(value) {
   })
   $('#language span').lang = fa ? 'en' : 'fa'
   document.title = fa
-    ? 'نکسوس استودیو | محیط توسعهٔ جاوااسکریپت و تایپ‌اسکریپت'
-    : 'Nexus Studio — A spatial IDE for JavaScript and TypeScript'
-  const mobile = system === 'mobile' || !Object.keys(supported).length
+    ? 'نکسوس استودیو | محیط توسعه با ۱۴۴ حالت زبان و قالب'
+    : 'Nexus Studio — A canvas IDE with 144 language modes'
+  const mobile = system === 'mobile' || (!compact && !Object.keys(supported).length)
   const target = names[system] && innerWidth > 610 ? names[system] : ''
   get.href = mobile ? './ide/' : '#downloads'
   get.innerHTML =
@@ -229,7 +235,7 @@ function translate(value) {
       )
     })
     .join('')
-  $('.checksum').hidden = !Object.keys(supported).length
+  $('.checksum').hidden = $('.security').hidden = $('.platforms').hidden = !Object.keys(supported).length
 }
 const requested = new URLSearchParams(location.search).get('lang')
 translate((requested || localStorage.getItem(langKey)) === 'fa')

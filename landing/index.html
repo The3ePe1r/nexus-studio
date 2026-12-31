@@ -8,7 +8,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
     />
-    <title>Nexus Studio — A spatial IDE for JavaScript and TypeScript</title>
+    <title>Nexus Studio — A canvas IDE with 144 language modes</title>
     <meta
       name="description"
       content="Explore your project on an infinite canvas. Edit real files, trace dependencies and review every proposed code change. Available on macOS, Windows, Linux and the web."
@@ -99,7 +99,7 @@
         </div>
         <div class="intro wrap">
           <a class="news" href="#downloads"
-            ><span class="version" dir="ltr">v0.3.0</span
+            ><span class="version" dir="ltr">v0.4.0</span
             ><span data-fa="اکنون برای مک، ویندوز و لینوکس">Now on macOS, Windows &amp; Linux</span
             ><svg><use href="#next" /></svg
           ></a>
@@ -110,10 +110,10 @@
             >
           </h1>
           <p
-            data-fa="محیط توسعهٔ فضایی برای جاوااسکریپت و تایپ‌اسکریپت. روی یک بوم بی‌انتها کد بنویسید، وابستگی‌ها را ببینید و توابع را به هم وصل کنید."
+            data-fa="محیط توسعه با ۱۴۴ حالت زبان و قالب. روی یک بوم بی‌انتها کد بنویسید، وابستگی‌ها را ببینید و توابع را به هم وصل کنید."
           >
-            A spatial IDE for JavaScript and TypeScript. Edit real files, trace dependencies, and wire
-            functions together on an infinite canvas.
+            A canvas IDE with 144 language modes. Edit real files, trace dependencies, and wire functions
+            together on an infinite canvas.
           </p>
           <div class="actions">
             <a class="btn primary" id="get" href="#downloads"
@@ -203,8 +203,25 @@
         </button>
       </section>
       <section id="downloads" class="wrap block">
-        <span class="label" data-fa="نسخهٔ ۰٫۳٫۰">Release 0.3.0</span>
+        <span class="label" data-fa="نسخهٔ ۰٫۴٫۰">Release 0.4.0</span>
         <h2 data-fa="دانلود Nexus Studio">Download Nexus Studio</h2>
+        <div class="web-row" id="compact-release" hidden>
+          <div>
+            <h3 data-fa="نسخهٔ سبک برای مک، ویندوز و لینوکس">macOS, Windows &amp; Linux</h3>
+            <p
+              data-fa="به Node.js 24 نیاز دارید. فایل را استخراج کنید و در پوشهٔ برنامه ابتدا npm ci --ignore-scripts و بعد npm start را اجرا کنید. در اجرای اول Electron مخصوص دستگاه شما دانلود می‌شود."
+            >
+              Requires Node.js 24. Unzip and run <code>npm ci --ignore-scripts</code> in the app folder,
+              then <code>npm start</code>. The first launch downloads Electron for your device.
+            </p>
+            <a class="text-link" href="./desktop/SHA256SUMS.txt" data-fa="بررسی صحت فایل با SHA-256"
+              >Verify SHA-256</a
+            >
+          </div>
+          <a class="btn" id="lite-zip" download dir="ltr"
+            ><svg><use href="#down" /></svg><span></span
+          ></a>
+        </div>
         <div class="platforms"></div>
         <p
           class="security"
@@ -264,10 +281,11 @@
           <details>
             <summary data-fa="کدام زبان‌ها پشتیبانی می‌شوند؟">Which languages are supported?</summary>
             <p
-              data-fa="اتصال زنده الگوهای مشخص Import و فراخوانی توابع JS و TS و چند الگوی JSX را پشتیبانی می‌کند. برای CSS، JSON و Markdown پنل اختصاصی دارید."
+              data-fa="ویرایش فایل‌های متنی با ۱۴۴ حالت زبان و قالب از جمله Python، Rust، Vue و Svelte امکان‌پذیر است. اتصال زنده الگوهای مشخص Import و فراخوانی توابع JS و TS و چند الگوی JSX را پشتیبانی می‌کند. برای CSS، JSON و Markdown پنل اختصاصی دارید."
             >
-              Live Wiring supports specific JavaScript and TypeScript imports, function calls and JSX
-              patterns. CSS, JSON and Markdown have dedicated panels.
+              Choose from 144 syntax modes including Python, Rust, Vue and Svelte. Unknown extensions
+              open as plain text. Live Wiring supports specific JavaScript and TypeScript imports,
+              function calls and JSX patterns. CSS, JSON and Markdown have dedicated panels.
             </p>
           </details>
           <details>

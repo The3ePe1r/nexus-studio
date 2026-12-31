@@ -995,3 +995,14 @@ body:has(dialog[open]) {
     font-size: 5.55vw;
   }
 }
+
+#downloads [hidden] {
+  display: none;
+}
+#compact-release code {
+  color: var(--mint);
+}
+#compact-release .text-link {
+  font-size: 13px;
+  margin-top: 12px;
+}

@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useImperativeHandle, type Ref } from 'react'
-import { EditorState, Transaction, Annotation, StateEffect } from '@codemirror/state'
+import { Compartment, EditorState, Transaction, Annotation, StateEffect } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -16,6 +16,7 @@ import { css } from '@codemirror/lang-css'
 import { markdown } from '@codemirror/lang-markdown'
 import {
   autocompletion,
+  completeAnyWord,
   completionKeymap,
   closeBrackets,
   closeBracketsKeymap,
@@ -24,6 +25,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { searchKeymap } from '@codemirror/search'
 import { isScript, type Query } from '../core/model'
+import { syntax } from '../core/syntax'
 import { sourceOffset } from '../core/navigation'
 export type ViewCache = Map<
   string,
@@ -59,6 +61,8 @@ type Props = {
   cache: ViewCache
   ref: Ref<EditorHandle>
   path: string
+  mode: string
+  note: (s: string) => void
   text: string
   dark: boolean
   line?: number
@@ -83,13 +87,18 @@ export function Editor(props: Props) {
   useImperativeHandle(props.ref, () => ({ jump, focus: () => view.current?.focus() }))
   useLayoutEffect(() => {
     const { path, text, id, cache } = latest.current
-    const lang = isScript(path)
-      ? javascript({ jsx: path.endsWith('x'), typescript: /\.tsx?$/.test(path) })
-      : path.endsWith('.json')
+    const { mode } = latest.current
+    const slot = new Compartment()
+    const lang = ['JSX', 'TSX', 'JavaScript', 'TypeScript'].includes(mode)
+      ? javascript({ jsx: mode.endsWith('X'), typescript: mode === 'TSX' || mode === 'TypeScript' })
+      : mode === 'JSON'
         ? json()
-        : path.endsWith('.css')
+        : mode === 'CSS'
           ? css()
-          : markdown()
+          : mode === 'Markdown'
+            ? markdown()
+            : undefined
+    const deferred = lang ? undefined : syntax(mode)
     const complete = async (c: CompletionContext) => {
       const word = c.matchBefore(/[\w$]*/)
       if (!word || (!c.explicit && !word.text && !c.matchBefore(/\.$/))) return null
@@ -117,15 +126,20 @@ export function Editor(props: Props) {
       bracketMatching(),
       indentOnInput(),
       closeBrackets(),
-      lang,
+      slot.of(lang ?? []),
+      EditorState.languageData.of(() => (isScript(path) ? [] : [{ autocomplete: completeAnyWord }])),
       ...(matchMedia('(max-width:759px)').matches ? [EditorView.lineWrapping] : []),
       syntaxHighlighting(style),
       EditorView.contentAttributes.of({ 'aria-label': 'Edit ' + path, spellcheck: 'false' }),
       EditorState.tabSize.of(2),
       autocompletion(isScript(path) ? { override: [complete] } : {}),
       keymap.of([
-        { key: 'F12', run: go('definition') },
-        { key: 'Shift-F12', run: go('references') },
+        ...(isScript(path)
+          ? [
+              { key: 'F12', run: go('definition') },
+              { key: 'Shift-F12', run: go('references') },
+            ]
+          : []),
         ...completionKeymap,
         ...closeBracketsKeymap,
         ...defaultKeymap,
@@ -176,6 +190,15 @@ export function Editor(props: Props) {
       scrollTo: reuse ? cached.scroll : undefined,
     })
     view.current = v
+    deferred
+      ?.load()
+      .then((support) => {
+        if (view.current === v) v.dispatch({ effects: slot.reconfigure(support) })
+      })
+      .catch(() => {
+        if (view.current === v)
+          latest.current.note('Could not load ' + mode + ' highlighting. Editing as plain text.')
+      })
     if (!reuse) jump(latest.current.line ?? 1, undefined, false)
     return () => {
       // Retain undo, selection and scroll but release UI listeners, tooltips and language services.
@@ -185,7 +208,7 @@ export function Editor(props: Props) {
       v.destroy()
       view.current = null
     }
-  }, [props.path, props.id, props.cache])
+  }, [props.path, props.id, props.cache, props.mode])
   useLayoutEffect(() => {
     const v = view.current!,
       next = props.text.replace(/\r\n?/g, '\n'),
