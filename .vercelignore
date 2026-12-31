@@ -1,0 +1,12 @@
+.git
+.local
+.env*
+node_modules
+dist
+release
+coverage
+*.log
+*.pem
+*.key
+*.p12
+*.pfx

@@ -2,6 +2,28 @@
 
 **Code is connected. Your editor should be too.**
 
+Nexus Studio is a local-first canvas IDE. Open a project, arrange multiple views of the same files and follow dependencies between them. Drag a wire from an exported function to a compatible target to review an AST-generated diff. Changes stay in memory until you save.
+
+![Nexus Studio showing the authentication workspace](landing/assets/studio.png)
+
+## Quick start
+
+Use Node.js 24 and npm. Run these commands from the repository root.
+
+```sh
+npm ci
+npm start
+```
+
+- **Desktop** opens a local copy of the React authentication example on first launch.
+- **Web** runs with `npm run dev`. Open [the landing page](http://localhost:3000/) or [the IDE](http://localhost:3000/ide/). You can also import copies of files and export a ZIP.
+- **Tests** run with `npm run typecheck` and `npm test`. Run `npm run test:desktop` for the Electron interaction tests on a graphical desktop.
+- **Live Wiring** handles specific JavaScript and TypeScript imports, function calls and JSX patterns. It never executes project code. Press Ctrl+Shift+L to choose endpoints, then review the proposed diff.
+
+Builds, dependencies, test recordings and user projects stay out of the repository. The desktop packages are built separately. See the Persian guide below for packaging, keyboard controls, safety limits and the wiring exercise.
+
+## راهنمای فارسی
+
 یک IDE دسکتاپ محلی برای کار با کد و ارتباط میان فایل‌ها روی بوم. رابط برنامه انگلیسی است. نمونهٔ همراه شامل کامپوننت‌های واقعی React و TypeScript، مدل کاربر و تست است. این نمونه از داده‌های محلی استفاده می‌کند و سرویس احراز هویت واقعی ندارد.
 
 ## اجرا

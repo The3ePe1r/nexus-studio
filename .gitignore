@@ -3,3 +3,15 @@ dist
 release
 .local
 *.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.vercel/
+supabase/.temp/
+.test-*/
+.DS_Store
+coverage/
