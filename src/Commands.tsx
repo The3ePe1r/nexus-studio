@@ -95,6 +95,7 @@ function cloneBoard(original: Layout['boards'][number], name: string) {
     panes: original.panes.map((p) => ({ ...p, id: ids.get(p.id)! })),
     active: ids.get(original.active) ?? '',
     closed: [],
+    recent: [],
   }
 }
 export function SpaceForm({

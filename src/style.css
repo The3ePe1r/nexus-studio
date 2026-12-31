@@ -437,7 +437,8 @@ main {
   min-width: 0;
   isolation: isolate;
   position: relative;
-  overflow: hidden;
+  /* Panning belongs to the camera. Drag and focus must never scroll this layer. */
+  overflow: clip;
   flex: 1;
   touch-action: none;
   cursor: default;
@@ -503,6 +504,7 @@ main {
   display: none;
 }
 .wire-label {
+  z-index: 3;
   border: 1px solid color-mix(in srgb, currentColor 44%, var(--line));
   border-radius: 20px;
   font: 500 11.6px var(--mono);

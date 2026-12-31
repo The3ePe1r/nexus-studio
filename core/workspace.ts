@@ -14,6 +14,7 @@ export type Board = {
   name: string
   panes: Pane[]
   closed?: Pane[]
+  recent?: string[]
   zoom: number
   center: Point
   active: string
@@ -145,6 +146,7 @@ export function restore(raw: string | null, files: Sources): Layout | undefined 
         used.add(p.id)
       }
       if (current) b.active = current.id
+      if (b.recent) b.recent = b.recent.filter((id) => b.panes.some((p) => p.id === id)).slice(-32)
       if (!b.panes.some((p) => p.id === b.active)) b.active = b.panes[0]?.id ?? ''
     }
     return obj

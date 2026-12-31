@@ -55,13 +55,32 @@ export function traceBoard(
   return board(name, nodes, width, height)
 }
 
+// Track the use of views independently from their geometry and drawing order.
+export function reviseBoard(current: Board, patch: Partial<Board>): Board {
+  const next = {
+    ...current,
+    ...(patch.zoom || patch.center || patch.panes ? { autoFit: false } : {}),
+    ...patch,
+  }
+  if (patch.active !== undefined) {
+    const recent = new Set(current.recent)
+    recent.add(current.active)
+    recent.delete(next.active)
+    next.recent = [...recent].filter((id) => next.panes.some((p) => p.id === id)).slice(-32)
+  }
+  return next
+}
+
 export function closeView(current: Board, id: string): Partial<Board> {
   const closed = current.panes.find((p) => p.id === id)
   if (!closed) return {}
   const panes = current.panes.filter((p) => p.id !== id)
   return {
     panes,
-    active: id === current.active ? (panes.at(-1)?.id ?? '') : current.active,
+    active:
+      id === current.active
+        ? (current.recent?.findLast((id) => panes.some((p) => p.id === id)) ?? panes.at(-1)?.id ?? '')
+        : current.active,
     closed: [...(current.closed ?? []), closed].slice(-20),
   }
 }

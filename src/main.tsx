@@ -54,7 +54,14 @@ import type { EditorHandle, ViewCache } from './Editor'
 import { platform, useLanguage } from './platform'
 
 import { Trace } from './Trace'
-import { closeView, reopenView, traceBoard, editorOffset, filePane } from '../core/navigation'
+import {
+  closeView,
+  reopenView,
+  traceBoard,
+  editorOffset,
+  filePane,
+  reviseBoard,
+} from '../core/navigation'
 import './motion.css'
 
 type Modal =
@@ -158,11 +165,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const update = (patch: Partial<Board>) =>
     setLayout((s) => ({
       ...s,
-      boards: s.boards.map((w, i) =>
-        i === s.index
-          ? { ...w, ...(patch.zoom || patch.center || patch.panes ? { autoFit: false } : {}), ...patch }
-          : w,
-      ),
+      boards: s.boards.map((w, i) => (i === s.index ? reviseBoard(w, patch) : w)),
     }))
   useLayoutEffect(() => {
     function resize() {

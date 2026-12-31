@@ -6,6 +6,7 @@ import { indexFolders, readExplorer } from '../core/explorer'
 import {
   neighbors,
   traceBoard,
+  reviseBoard,
   dropPosition,
   dropView,
   filePane,
@@ -142,4 +143,17 @@ test('restoring duplicate IDs keeps both file windows addressable', () => {
   )
   assert.equal(active, first.id)
   assert.notEqual(panes[0].id, panes[1].id)
+})
+
+test('closing a temporary view returns to the previous active view, independent of pane order', () => {
+  const a = createPane('a.ts'),
+    b = createPane('a.ts'),
+    c = createPane('c.ts')
+  const view = board('demo', [a, b, c], 1200, 800)
+  const dropped = reviseBoard(view, dropView(view, createPane('d.ts'), 1200, 800))
+  const next = reviseBoard(dropped, closeView(dropped, dropped.active))
+  assert.equal(next.active, a.id)
+  const other = reviseBoard(reviseBoard(next, { active: b.id }), { active: c.id })
+  assert.equal(reviseBoard(other, closeView(other, c.id)).active, b.id)
+  assert.deepEqual(other.panes, [a, b, c])
 })

@@ -480,7 +480,7 @@ export function Canvas(props: Props) {
       <button
         key={key}
         className={'port ' + (draft ? 'available' : lit && key.slice(1) === hot ? 'lit' : '')}
-        style={{ left: at.x, top: at.y, color }}
+        style={{ left: at.x, top: at.y, color, zIndex: draft || p.id === active ? 5 : 3 }}
         title={label}
         aria-label={label}
         data-end={output ? 'out' : 'in'}
