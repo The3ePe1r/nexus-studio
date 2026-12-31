@@ -2,15 +2,21 @@
 
 **Code is connected. Your editor should be too.**
 
-Nexus Studio is a local-first canvas IDE. Open a project, arrange multiple views of the same files and follow dependencies between them. Drag a wire from an exported function to a compatible target to review an AST-generated diff. Changes stay in memory until you save.
+A spatial code editor with an infinite canvas, floating editors, and live connections between code, files, and functions.
+
+[Open the web IDE](https://nexus-studio-henna.vercel.app/ide/) · [Download Nexus Studio](https://nexus-studio-henna.vercel.app/#downloads) · [MIT license](LICENSE)
+
+Open a local project, arrange multiple views of the same files and follow dependencies between them. Drag a wire from an exported function to a compatible target to review an AST-generated diff. Changes stay in memory until you save.
 
 ![Nexus Studio showing the authentication workspace](landing/assets/studio.png)
 
 ## Quick start
 
-Use Node.js 24 and npm. Run these commands from the repository root.
+Use Node.js 24 and npm. Clone the project and start the desktop app.
 
 ```sh
+git clone https://github.com/The3ePe1r/nexus-studio.git
+cd nexus-studio
 npm ci
 npm start
 ```
