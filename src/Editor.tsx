@@ -22,8 +22,19 @@ import {
   closeBracketsKeymap,
   type CompletionContext,
 } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { searchKeymap } from '@codemirror/search'
+import {
+  undo,
+  redo,
+  indentLess,
+  indentMore,
+  cursorCharLeft,
+  cursorCharRight,
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from '@codemirror/commands'
+import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { isScript, type Query } from '../core/model'
 import { syntax } from '../core/syntax'
 import { sourceOffset } from '../core/navigation'
@@ -55,7 +66,12 @@ const style = HighlightStyle.define([
   { tag: [t.comment, t.meta], color: 'var(--muted)', fontStyle: 'italic' },
   { tag: t.heading, color: 'var(--accent)', fontWeight: 'bold' },
 ])
-export type EditorHandle = { jump: (line: number, offset?: number) => void; focus: () => void }
+export type EditorHandle = {
+  jump: (line: number, offset?: number, focus?: boolean) => void
+  focus: () => void
+  key: (k: string) => void
+  reveal: () => void
+}
 type Props = {
   id: string
   cache: ViewCache
@@ -64,6 +80,7 @@ type Props = {
   mode: string
   note: (s: string) => void
   text: string
+  compact: boolean
   dark: boolean
   line?: number
   onChange: (v: string) => void
@@ -84,7 +101,48 @@ export function Editor(props: Props) {
     if (focus) v.focus()
     v.dispatch({ selection: { anchor: Math.min(anchor, v.state.doc.length) }, scrollIntoView: true })
   }
-  useImperativeHandle(props.ref, () => ({ jump, focus: () => view.current?.focus() }))
+  function key(k: string) {
+    const v = view.current
+    if (!v || v.composing) return
+    const cmds: Record<string, (view: EditorView) => boolean> = {
+      undo,
+      redo,
+      indent: indentMore,
+      outdent: indentLess,
+      left: cursorCharLeft,
+      right: cursorCharRight,
+    }
+    if (k === 'find') {
+      openSearchPanel(v)
+      return
+    }
+    v.focus()
+    if (cmds[k]) {
+      cmds[k](v)
+      return
+    }
+    const { from, to } = v.state.selection.main
+    const wrap = ['()', '{}', '[]', '<>', '""', "''", '``'].includes(k)
+    const insert = wrap ? k[0] + v.state.sliceDoc(from, to) + k[1] : k
+    v.dispatch({
+      changes: { from, to, insert },
+      selection: wrap ? { anchor: from + 1, head: to + 1 } : { anchor: from + insert.length },
+      scrollIntoView: true,
+      userEvent: 'input.type',
+    })
+  }
+  useImperativeHandle(props.ref, () => ({
+    jump,
+    key,
+    focus: () => view.current?.focus(),
+    reveal: () => {
+      const v = view.current
+      if (v?.hasFocus)
+        v.dispatch({
+          effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'nearest', yMargin: 24 }),
+        })
+    },
+  }))
   useLayoutEffect(() => {
     const { path, text, id, cache } = latest.current
     const { mode } = latest.current
@@ -128,9 +186,16 @@ export function Editor(props: Props) {
       closeBrackets(),
       slot.of(lang ?? []),
       EditorState.languageData.of(() => (isScript(path) ? [] : [{ autocomplete: completeAnyWord }])),
-      ...(matchMedia('(max-width:759px)').matches ? [EditorView.lineWrapping] : []),
+      ...(latest.current.compact ? [EditorView.lineWrapping] : []),
       syntaxHighlighting(style),
-      EditorView.contentAttributes.of({ 'aria-label': 'Edit ' + path, spellcheck: 'false' }),
+      EditorView.contentAttributes.of({
+        'aria-label': 'Edit ' + path,
+        spellcheck: 'false',
+        autocapitalize: 'off',
+        autocomplete: 'off',
+        autocorrect: 'off',
+        translate: 'no',
+      }),
       EditorState.tabSize.of(2),
       autocompletion(isScript(path) ? { override: [complete] } : {}),
       keymap.of([
@@ -208,7 +273,7 @@ export function Editor(props: Props) {
       v.destroy()
       view.current = null
     }
-  }, [props.path, props.id, props.cache, props.mode])
+  }, [props.path, props.id, props.cache, props.mode, props.compact])
   useLayoutEffect(() => {
     const v = view.current!,
       next = props.text.replace(/\r\n?/g, '\n'),

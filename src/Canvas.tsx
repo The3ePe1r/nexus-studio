@@ -1,3 +1,4 @@
+import { usePinch } from './touch'
 import { routes } from '../core/graph'
 import {
   useEffect,
@@ -57,6 +58,7 @@ import { detect } from '../core/syntax'
 import { Panel } from './Panels'
 import { Glyph } from './Chrome'
 type Props = {
+  compact: boolean
   modes: Record<string, string>
   cache: ViewCache
   lift: string
@@ -133,6 +135,7 @@ function Surface({
   }
   return (
     <div
+      data-id={p.id}
       data-pane={p.path}
       className={
         'pane ' +
@@ -217,6 +220,7 @@ function Surface({
                   else editors.current.delete(p.id)
                 }}
                 path={p.path}
+                compact={props.compact}
                 text={files[p.path]}
                 dark={dark}
                 line={p.line}
@@ -335,6 +339,19 @@ export function Canvas(props: Props) {
   }, [props.lift])
   const [dragging, setDragging] = useState(false)
   const space = useRef(false)
+  const cancelDrag = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelDrag.current?.(), [])
+  const pinching = usePinch(ref, focus, { zoom: z, center }, update, () => cancelDrag.current?.())
+  const [picked, setPicked] = useState<{ path: string; output: boolean } | null>(null)
+  useEffect(() => {
+    setPicked(null)
+  }, [focus, board.filter])
+  function pickEnd(path: string, output: boolean) {
+    if (picked && picked.output !== output) {
+      props.wire(output ? path : picked.path, output ? picked.path : path)
+      setPicked(null)
+    } else setPicked(picked?.path === path && picked.output === output ? null : { path, output })
+  }
   const { w, h } = size,
     dx = w / 2 - center.x * z,
     dy = h / 2 - center.y * z
@@ -437,19 +454,30 @@ export function Canvas(props: Props) {
     move: (x: number, y: number, ev: PointerEvent) => void,
     end?: (ev: PointerEvent) => void,
   ) {
+    if (pinching.current || !e.isPrimary) return
+    cancelDrag.current?.()
     e.preventDefault()
     e.stopPropagation()
     setDragging(true)
     const change = (ev: PointerEvent) =>
+      ev.pointerId === e.pointerId &&
       move((ev.clientX - e.clientX) / z, (ev.clientY - e.clientY) / z, ev)
     const done = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      cancel()
+      if (ev.type === 'pointerup') end?.(ev)
+    }
+    const cancel = () => {
+      cancelDrag.current = null
+      window.removeEventListener('blur', cancel)
       setDragging(false)
       setDraft(null)
       window.removeEventListener('pointermove', change)
       window.removeEventListener('pointerup', done)
       window.removeEventListener('pointercancel', done)
-      if (ev.type === 'pointerup') end?.(ev)
     }
+    cancelDrag.current = cancel
+    window.addEventListener('blur', cancel)
     window.addEventListener('pointermove', change)
     window.addEventListener('pointerup', done)
     window.addEventListener('pointercancel', done)
@@ -488,7 +516,15 @@ export function Canvas(props: Props) {
     return (
       <button
         key={key}
-        className={'port ' + (draft ? 'available' : lit && key.slice(1) === hot ? 'lit' : '')}
+        className={
+          'port ' +
+          (picked?.path === p.path && picked.output === output ? 'port-picked ' : '') +
+          (draft || (picked && picked.output !== output)
+            ? 'available'
+            : lit && key.slice(1) === hot
+              ? 'lit'
+              : '')
+        }
         style={{ left: at.x, top: at.y, color, zIndex: draft || p.id === active ? 5 : 3 }}
         title={label}
         aria-label={label}
@@ -514,8 +550,10 @@ export function Canvas(props: Props) {
               const button = document
                 .elementFromPoint(ev.clientX, ev.clientY)
                 ?.closest('button.port') as HTMLElement | null
-              if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) choose()
-              else if (button && button.dataset.end !== (output ? 'out' : 'in'))
+              if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) {
+                if (ev.pointerType === 'touch') pickEnd(p.path, output)
+                else choose()
+              } else if (button && button.dataset.end !== (output ? 'out' : 'in'))
                 choose(button.dataset.file)
               else if (button) props.note('Invalid connection. Join an output to an input.')
             },
@@ -578,7 +616,9 @@ export function Canvas(props: Props) {
   return (
     <div
       ref={ref}
-      className={'canvas ' + (hand ? 'hand ' : '') + (dragging ? 'dragging ' : '')}
+      className={
+        'canvas ' + (focus ? 'in-editor ' : '') + (hand ? 'hand ' : '') + (dragging ? 'dragging ' : '')
+      }
       onDragOverCapture={(e) => {
         if (!e.dataTransfer.types.includes(fileDragType)) return
         e.preventDefault()
@@ -600,18 +640,57 @@ export function Canvas(props: Props) {
         update(dropView(board, pane, w, h))
       }}
       onPointerDownCapture={(e) => {
-        if (focus || (e.target as Element).closest('.tools,.map,.port,.wire-label,.module')) return
-        if (hand || space.current || e.button === 1 || !(e.target as Element).closest('.pane')) {
+        if (!e.isPrimary) return
+        if (
+          focus ||
+          (e.target as Element).closest('.tools,.map,.port,.wire-label,.module,.pending-port')
+        )
+          return
+        if (
+          (props.compact &&
+            e.pointerType === 'touch' &&
+            (e.target as Element).closest('.pane-main,.summary') &&
+            !(e.target as Element).closest('button')) ||
+          hand ||
+          space.current ||
+          e.button === 1 ||
+          !(e.target as Element).closest('.pane')
+        ) {
           setSelected([])
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-          track(e, (x, y) => update({ center: { x: center.x - x, y: center.y - y } }))
+          const tap =
+            props.compact && !hand && e.pointerType === 'touch'
+              ? (e.target as Element).closest<HTMLElement>('.pane')?.dataset.id
+              : undefined
+          let moved = false
+          track(
+            e,
+            (x, y) => {
+              if (tap && !moved && Math.hypot(x, y) * z < 6) return
+              moved = true
+              update({ center: { x: center.x - x, y: center.y - y } })
+            },
+            () => {
+              if (tap && !moved) {
+                activate(tap)
+                props.setFocus(tap)
+              }
+            },
+          )
         }
       }}
     >
+      {picked && !focus && (
+        <button className="pending-port" onClick={() => setPicked(null)}>
+          Select an {picked.output ? 'input' : 'output'} for {nameOf(picked.path)} <X size={15} />
+        </button>
+      )}
       {!panes.length && (
         <div className="empty">
           <Folder size={28} />
-          Open a file from Explorer or press Ctrl K
+          {props.compact
+            ? 'Tap Files below to open a file'
+            : 'Open a file from Explorer or press Ctrl K'}
         </div>
       )}
       <div
@@ -706,7 +785,7 @@ export function Canvas(props: Props) {
                 }}
               >
                 <Folder size={42} />
-                {m.name}
+                <span>{props.compact ? nameOf(m.name) : m.name}</span>
                 <small>
                   {m.items.length} {m.items.length === 1 ? 'file' : 'files'}
                 </small>

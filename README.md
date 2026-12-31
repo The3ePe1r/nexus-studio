@@ -1,4 +1,4 @@
-# Nexus Studio · MVP 0.4.0
+# Nexus Studio · MVP 0.5.0
 
 **Code is connected. Your editor should be too.**
 
@@ -6,7 +6,7 @@ A spatial code editor with an infinite canvas, floating editors, and live connec
 
 [Open the web IDE](https://nexus-studio-henna.vercel.app/ide/) · [Download Nexus Studio](https://nexus-studio-henna.vercel.app/#downloads) · [MIT license](LICENSE)
 
-Open a local project, arrange multiple views of the same files and follow dependencies between them. Drag a wire from an exported function to a compatible target to review an AST-generated diff. Changes stay in memory until you save.
+Open a local project, arrange multiple views of the same files and follow dependencies between them. Drag a wire from an exported function to a compatible target to review an AST-generated diff. Applying a diff changes the editor buffer. Saving to the original folder requires a separate action.
 
 ![Nexus Studio showing the authentication workspace](landing/assets/studio.png)
 
@@ -22,11 +22,21 @@ npm start
 ```
 
 - **Desktop** opens a local copy of the React authentication example on first launch.
-- **Web** runs with `npm run dev`. Open [the landing page](http://localhost:3000/) or [the IDE](http://localhost:3000/ide/). You can also import copies of files and export a ZIP.
+- **Web** runs with `npm run dev`. Open [the landing page](http://localhost:3000/) or [the IDE](http://localhost:3000/ide/). You can import local copies of files, folders or a ZIP, or start a new project.
 - **Tests** run with `npm run typecheck` and `npm test`. Run `npm run test:desktop` for the Electron interaction tests on a graphical desktop.
 - **Live Wiring** handles specific JavaScript and TypeScript imports, function calls and JSX patterns. It never executes project code. Press Ctrl+Shift+L to choose endpoints, then review the proposed diff.
 
 Builds, dependencies, test recordings and user projects stay out of the repository. The desktop packages are built separately. See the Persian guide below for packaging, keyboard controls, safety limits and the wiring exercise.
+
+## Mobile and browser projects
+
+- Use **Files** to browse the project. Swipe across the editor while the keyboard is closed to change tabs, or swipe right from its left edge to reveal the active file. Open **Canvas** to pan with one finger and zoom with two. Tap an input and output port, or use **Wire** to review a proposed connection.
+- Tap code to show undo, redo, cursor movement, indentation and paired symbols. Open the **…** menu to find and replace in a file, jump to a JS/TS definition, see references, inspect problems or undo wiring. Mobile is a responsive web app that can be installed from supported browsers.
+- In **Open project**, choose **New project**, **Import ZIP**, **Import files** or **Import a folder**. **Manage files** works on these copies. Use a relative path to create nested folders, move or rename a file. Deleting needs confirmation. Structural edits reset wiring undo history. Review imports manually after moving files.
+- Select **Keep a copy in this browser** before creating or importing to enable IndexedDB auto-save. Wait for **On device** before leaving. Refresh resumes the copy in the same tab. In a new tab use **Open project → On this device**. Switch away from a project before deleting its saved copy. If another tab changes that copy, export your edits to ZIP before reloading. The conflict check covers project content. Layout preferences are shared separately.
+- Temporary copies are memory-only. Stored copies can be lost when site data is cleared or evicted. Browser storage is accessible to users of that browser profile. Use **Export ZIP** for an independent backup of the supported text files. Check your download before closing. In-place folder editing requires a compatible browser and local permission. Offline access requires a previous online visit.
+- The ZIP reader accepts standard, unencrypted, single-volume archives with UTF-8 paths, using store or deflate compression. The archive limit is 16 MiB. Imported text is limited to 1,500 files, 512 KiB per file and 12 MiB in total. Unsupported files and dependency folders are skipped. A ZIP export contains the imported text and edits only. Keep the original archive for everything else.
+- Run `npm run build:site` and `npm run test:site` with Chromium available. The suite uses emulated touch and viewport sizes, including landscape and tablet layouts. Hardware keyboards, soft keyboards and browser-specific behavior still need testing on actual devices.
 
 ## Languages
 
@@ -69,7 +79,13 @@ npm run serve:site
 
 در مرورگر `http://localhost:3000` را باز کنید. نصب برنامهٔ وب و کار آفلاین نیاز به HTTPS یا localhost و پشتیبانی مرورگر دارد. در Android از گزینهٔ نصب مرورگر و در Safari روی iOS از Share و Add to Home Screen در مسیر /ide/ استفاده کنید. اپ بومی موبایل ارائه نشده است. پس از اولین بارگذاری کامل، فایل‌های ثابت IDE در حافظهٔ نهان مرورگر قرار می‌گیرند. صفحهٔ معرفی و بسته‌های اجرایی برای استفادهٔ آفلاین ذخیره نمی‌شوند.
 
-در نسخهٔ وب با Open project می‌توانید فایل یا پوشه را به صورت کپی وارد کنید. با Export ZIP فقط فایل‌های مجاز واردشده همراه تغییرات دریافت می‌شوند. ساختار زیرپوشه‌ها در ورود پوشه حفظ می‌شود. این مسیر فایل اصلی را تغییر نمی‌دهد و کپی‌ها پس از خروج از صفحه از دست می‌روند. ویرایش درجا فقط در مرورگرهای دارای قابلیت انتخاب پوشه و با مجوز نوشتن در دسترس است. نسخهٔ دسکتاپ برای پروژه‌های واقعی کنترل بیشتری روی مسیرها و تداخل نوشتن دارد.
+در نمای گوشی از نوار پایین بین فایل‌ها، ادیتور، بوم، Trace و Wire جابه‌جا شوید. وقتی کیبورد بسته است با کشیدن افقی روی ادیتور تب را عوض کنید. با یک انگشت بوم را حرکت دهید و با دو انگشت زوم کنید. برای پیشنهاد اتصال، دو پورت را به‌ترتیب لمس کنید و Diff را بررسی کنید. منوی سه‌نقطه جست‌وجو و جایگزینی، رفتن به تعریف و ارجاع‌های JS و TS و بازگرداندن اتصال را در دسترس می‌گذارد.
+
+در Open project یک پروژه بسازید یا فایل‌ها، پوشه یا ZIP را به‌صورت کپی وارد کنید. در Manage files با مسیر نسبی مانند `src/lib/math.ts` فایل و زیرپوشه بسازید. تغییر نام، جابه‌جایی و حذف با تأیید روی کپی انجام می‌شوند. بعد از تغییر ساختار، تاریخچهٔ Undo سیم‌کشی پاک می‌شود و باید مسیرهای Import را دستی بررسی کنید. ویرایش درجا به مجوز پوشه و پشتیبانی مرورگر نیاز دارد.
+
+برای نگهداری متن در IndexedDB قبل از ورود، گزینهٔ Keep a copy in this browser را روشن کنید. وقتی On device ظاهر شد، با رفرش همان تب پروژه بازیابی می‌شود. در تب جدید کپی‌ها را در Open project پیدا کنید. اگر تب دیگری کپی را تغییر داده، پیش از بارگذاری دوباره از ویرایش خود ZIP بگیرید. برای حذف کپی ذخیره‌شده ابتدا پروژهٔ دیگری را باز کنید. کپی موقت با خروج از صفحه از دست می‌رود. داده‌های محلی ممکن است با پاک‌سازی داده‌های سایت از دست بروند.
+
+ورودی ZIP استاندارد و بدون رمز تا ۱۶ مِبی‌بایت با مسیرهای UTF-8 و فشرده‌سازی Store یا Deflate پذیرفته می‌شود. مجموع متن‌های واردشده تا ۱۲ مِبی‌بایت، هر فایل تا ۵۱۲ کیبی‌بایت و حداکثر ۱۵۰۰ فایل است. خروجی Export ZIP فقط متن‌های مجاز و تغییرات آن‌ها را دارد. برای حفظ تصاویر، وابستگی‌ها و سایر موارد حذف‌شده، نسخهٔ اصلی را نگه دارید.
 
 برای ساخت توزیع کامل روی Linux با Node 24، tar و zip، از `npm run bundle:all` و سپس `npm run build:site` استفاده کنید. برای بسته‌های macOS ابزار [rcodesign](https://github.com/indygreg/apple-platform-rs) نسخهٔ ۰٫۲۹ روی PATH یا مسیر اجرایی آن در متغیر RCODESIGN لازم است. برای یک هدف پس از build از `node scripts/distribute.mjs windows-x64` یا یکی از اهداف متناظر با macos، linux و arm64 استفاده کنید. بسته‌ها و فایل SHA256SUMS.txt در release/product/downloads قرار می‌گیرند. در صورت استفاده از آرشیوهای محلی Electron، پوشهٔ آن‌ها را با ELECTRON_ZIP_DIR مشخص کنید. تطبیق SHA-256 پیش از استخراج انجام می‌شود. خروجی لندینگ بدون بسته‌های محلی هم از نسخهٔ وب پشتیبانی می‌کند. برای بررسی نسخهٔ کامل از `npm run test:site` و `python3 scripts/check_archives.py` استفاده کنید. دستور قدیمی bundle:linux نیز برای خروجی تکی قبلی باقی مانده است.
 
@@ -140,7 +156,7 @@ npm run serve:site
 - برنامهٔ دسکتاپ از IPC محدود، context isolation، sandbox رندرر، محدودیت ناوبری و CSP محلی استفاده می‌کند. برای محتوای برنامه درخواست شبکهٔ HTTP و WebSocket بسته است. رابط به Node یا shell دسترسی مستقیم ندارد. دستورات، hookها، تنظیمات اجرایی و وابستگی‌های پروژهٔ انتخابی اجرا نمی‌شوند.
 - دسترسی خواندن و نوشتن محدود به فایل‌های موجود UTF-8 با هر پسوند یا بدون پسوند در فهرست پروژه است. مسیرهای مخفی، خروجی‌های شناخته‌شده، node_modules، فایل باینری، symlink و فایل چندپیوندی پذیرفته نمی‌شوند. متادیتای Git فقط به درخواست صریح خوانده می‌شود. در لینوکس دایرکتوری‌ها با descriptor و O_NOFOLLOW باز می‌شوند. در سیستم‌های دیگر بررسی lstat و realpath جایگزین می‌شود و این مسیرها در این تحویل آزمایش نشده‌اند.
 - ذخیره از فایل موقت هم‌پوشه، sync، بررسی مجدد محتوای قبلی و rename استفاده می‌کند. تغییر بیرونی فایل باز هنگام بازگشت به پنجره، به‌طور دوره‌ای و هنگام ذخیره بررسی می‌شود. Compare امکان بررسی تفاوت و بارگذاری مجدد با تصمیم کاربر را می‌دهد. قفل انحصاری در برابر پردازه‌های خارجی وجود ندارد. بین آخرین بررسی و rename یک بازهٔ رقابت کوچک باقی می‌ماند. مجوزهای معمول فایل حفظ می‌شوند ولی ACL و متادیتای خاص تضمین نمی‌شوند.
-- چیدمان و تم در localStorage برنامه ذخیره می‌شوند. فایل‌های ذخیره‌نشده در حافظه‌اند. خروج عادی و تعویض پروژه با تغییر ذخیره‌نشده هشدار دارند. بازیابی متن بعد از crash و ذخیرهٔ خودکار متن وجود ندارد.
+- چیدمان و تم در localStorage برنامه ذخیره می‌شوند. فایل‌های ذخیره‌نشده در حافظه‌اند. خروج عادی و تعویض پروژه با تغییر ذخیره‌نشده هشدار دارند. بازیابی خودکار متن فقط برای کپی‌های وب با انتخاب صریح کاربر فعال است.
 - `npm run web` صرفاً برای توسعهٔ رابط است. نمونه در مرورگر در localStorage ذخیره می‌شود. انتخاب پوشهٔ واقعی به File System Access API و مجوز مرورگر وابسته است. تضمین‌های descriptor، rename و Git مخصوص نسخهٔ دسکتاپ‌اند.
 
 ### مسیر آینده

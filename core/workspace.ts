@@ -21,6 +21,7 @@ export type Board = {
   filter: 'all' | 'selected' | 'off'
   snap: boolean
   autoFit?: boolean
+  phoneCanvas?: boolean
 }
 export type Layout = { boards: Board[]; index: number }
 export function batch(files: Sources, changes: Change[], undo = false) {
@@ -155,6 +156,11 @@ export function restore(raw: string | null, files: Sources): Layout | undefined 
   }
 }
 export function modules(panes: Pane[]) {
-  const groups = Map.groupBy(panes, (p) => folderOf(p.path) || 'Project')
+  const groups = new Map<string, Pane[]>()
+  for (const p of panes) {
+    const key = folderOf(p.path) || 'Project'
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(p)
+  }
   return [...groups].map(([name, items]) => ({ name, items, ...bounds(items) }))
 }

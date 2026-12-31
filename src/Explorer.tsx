@@ -308,7 +308,12 @@ export function Explorer({
       >
         <div className="folder-window">
           <div className="folder-bar">
-            <svg viewBox="0 0 248 38" className="folder-lip" aria-hidden="true">
+            <svg
+              viewBox="0 0 248 38"
+              preserveAspectRatio="none"
+              className="folder-lip"
+              aria-hidden="true"
+            >
               <path d="M.5 38V13Q.5 .5 13 .5H112Q119 .5 124 7L139 26Q142 30 149 30H236Q245 30 247.5 38" />
             </svg>
             <div

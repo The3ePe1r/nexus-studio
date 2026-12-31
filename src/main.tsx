@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useEffect, useRef } from 'react'
+import { useMemo, useState, useLayoutEffect, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   FolderOpen,
@@ -28,7 +28,8 @@ import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
 import './style.css'
 import {
-  type Project,
+  folderOf,
+  isScript,
   type Change,
   type Sources,
   type Location,
@@ -51,7 +52,7 @@ import { Logo, Glyph, Dialog, Dropdown } from './Chrome'
 import { Canvas } from './Canvas'
 import { Connections, Wiring, Diff } from './Review'
 import type { EditorHandle, ViewCache } from './Editor'
-import { platform, useLanguage } from './platform'
+import { platform, preference, useLanguage } from './platform'
 
 import { Trace } from './Trace'
 import {
@@ -64,14 +65,22 @@ import {
 } from '../core/navigation'
 import './motion.css'
 import './mobile.css'
-import { BrowserOpen, downloadCopies } from './Portable'
+import { smallScreen, usePhoneViewport } from './touch'
+import { PhoneHeader, FileTabs, OpenViews, Keys, Dock, PhoneStatus } from './Mobile'
+import './phone.css'
+import { BrowserOpen, downloadCopies, FileManager } from './Portable'
 import { readModes, detect } from '../core/syntax'
 import { SyntaxPicker } from './SyntaxPicker'
-import { importCopies } from '../core/portable'
+import { restoreSession, useDraft, type LocalProject as Project } from './drafts'
+import { editCopy } from '../core/copies'
 
 type Modal =
   | {
       type:
+        | 'more'
+        | 'views'
+        | 'spaces'
+        | 'files'
         | 'browser'
         | 'search'
         | 'settings'
@@ -90,40 +99,51 @@ type Modal =
   | { type: 'refs'; items: Location[] }
 type Place = { id: string; line: number; col: number; pos: number }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const dims = (width: number) => [innerWidth - width, innerHeight - 127] as const
+const dims = (width: number) =>
+  [innerWidth - width, innerHeight - (matchMedia(smallScreen).matches ? 190 : 127)] as const
 function Studio({ project, replace }: { project: Project; replace: (p: Project) => void }) {
   const pref = 'nexus.v1.' + project.key
   const cache = useRef<ViewCache>(new Map()).current
   const [lift, setLift] = useState('')
-  const [reduced, setReduced] = useState(() => localStorage.getItem('motion') === 'reduced')
+  const [reduced, setReduced] = useState(() => preference('motion') === 'reduced')
   useEffect(() => {
-    localStorage.setItem('motion', reduced ? 'reduced' : 'full')
+    try {
+      localStorage.setItem('motion', reduced ? 'reduced' : 'full')
+    } catch {}
   }, [reduced])
-  const [compact, setCompact] = useState(() => innerWidth < 760)
-  const [side, setSide] = useState(() => innerWidth >= 760)
+  const [compact, setCompact] = useState(() => matchMedia(smallScreen).matches)
+  const [side, setSide] = useState(
+    () =>
+      !matchMedia(smallScreen).matches && !(innerWidth < 1040 && matchMedia('(pointer:coarse)').matches),
+  )
+  const typing = usePhoneViewport(compact)
   const copies = project.key.startsWith('copy:')
+  const persistLayout = !copies || project.remember
   useEffect(() => {
-    const mq = matchMedia('(max-width:759px)')
+    const mq = matchMedia(smallScreen)
     const changed = () => {
       setCompact(mq.matches)
-      setSide(!mq.matches)
+      setSide(!mq.matches && innerWidth >= 1040)
+      if (mq.matches) setFocus(phoneActive.current)
     }
     mq.addEventListener('change', changed)
     return () => mq.removeEventListener('change', changed)
   }, [])
-  const [dark, setDark] = useState(() => localStorage.getItem('theme') !== 'light')
+  const [dark, setDark] = useState(() => preference('theme') !== 'light')
   const [files, setFiles] = useState<Sources>(project.files),
     [saved, setSaved] = useState<Sources>(project.files)
   const [layout, setLayout] = useState<Layout>(
     () =>
-      restore(localStorage.getItem(pref), files) ??
+      restore(preference(pref), files) ??
       initial(files, ...dims(compact ? 0 : navigatorWidth + gutter), project.sample),
   )
   const [modal, setModal] = useState<Modal | null>(null)
   const [menu, setMenu] = useState('')
   const [focus, setFocus] = useState(() => {
     const w = layout.boards[layout.index]
-    return compact && w.panes.some((p) => p.id === w.active && !p.collapsed) ? w.active : ''
+    return compact && !w.phoneCanvas && w.panes.some((p) => p.id === w.active && !p.collapsed)
+      ? w.active
+      : ''
   })
   const [undo, setUndo] = useState<Change[][]>([])
   const [history, setHistory] = useState<{ paths: string[]; at: number }>({ paths: [], at: -1 })
@@ -138,13 +158,25 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const editors = useRef(new Map<string, EditorHandle>())
   const session = layout.boards[layout.index]
   const { panes, active, zoom } = session
-  const [modes, setModes] = useState(() =>
-    readModes(localStorage.getItem(pref + '.modes'), project.files),
-  )
+  useLayoutEffect(() => {
+    if (compact && session.phoneCanvas !== !focus) update({ phoneCanvas: !focus })
+  }, [compact, focus, layout.index])
+
+  const [modes, setModes] = useState(() => readModes(preference(pref + '.modes'), project.files))
   const current = panes.find((p) => p.id === active)
-  const [folders] = useState(() => indexFolders(Object.keys(project.files)))
+  const phoneActive = useRef('')
+  phoneActive.current = current && !current.collapsed ? active : ''
+  useEffect(() => {
+    if (!typing) return
+    const reveal = () => requestAnimationFrame(() => editors.current.get(active)?.reveal())
+    window.visualViewport?.addEventListener('resize', reveal)
+    reveal()
+    return () => window.visualViewport?.removeEventListener('resize', reveal)
+  }, [typing, active])
+  const fileNames = Object.keys(files).join('\n')
+  const folders = useMemo(() => indexFolders(Object.keys(files)), [fileNames])
   const [explorer, setExplorer] = useState(() =>
-    readExplorer(localStorage.getItem(pref + '.explorer'), folders, current?.path),
+    readExplorer(preference(pref + '.explorer'), folders, current?.path),
   )
   const [reveal, setReveal] = useState(0)
   useEffect(() => {
@@ -160,12 +192,22 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   }
   useLayoutEffect(() => {
     try {
-      localStorage.setItem(pref + '.explorer', JSON.stringify(explorer))
+      if (persistLayout) localStorage.setItem(pref + '.explorer', JSON.stringify(explorer))
     } catch {
       setNotice('Unable to save Explorer position.')
     }
   }, [explorer])
-  const changed = Object.keys(files).filter((p) => files[p] !== saved[p])
+  const draft = useDraft(project, files)
+  useEffect(() => {
+    if (draft.error) setNotice(draft.error)
+  }, [draft.error])
+  const changed = [...new Set([...Object.keys(files), ...Object.keys(saved)])].filter(
+    (p) => files[p] !== saved[p],
+  )
+  const atRisk =
+    (changed.length > 0 ||
+      (copies && !!project.remember && !project.revision && files === project.files)) &&
+    !draft.protected
   const paths = [...new Set(panes.map((p) => p.path))]
   const wireCount = new Set(
     graph.links
@@ -210,7 +252,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    localStorage.setItem('theme', dark ? 'dark' : 'light')
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light')
+    } catch {}
   }, [dark])
   // Coalesce pointer events without losing the last position on project switch or exit.
   const pending = useRef<Layout | null>(null)
@@ -220,15 +264,17 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     timer.current = undefined
     if (!pending.current) return
     try {
-      localStorage.setItem(pref, JSON.stringify(pending.current))
+      if (persistLayout) localStorage.setItem(pref, JSON.stringify(pending.current))
     } catch {
       note('Unable to persist the workspace. Check local storage.')
     }
     pending.current = null
   }
   useLayoutEffect(() => {
+    window.addEventListener('pagehide', flushLayout)
     window.addEventListener('beforeunload', flushLayout)
     return () => {
+      window.removeEventListener('pagehide', flushLayout)
       window.removeEventListener('beforeunload', flushLayout)
       flushLayout()
     }
@@ -240,14 +286,14 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   useLayoutEffect(() => {
     platform.dirty(!!changed.length)
     function guard(e: BeforeUnloadEvent) {
-      if (changed.length && !window.studio) {
+      if (atRisk && !window.studio) {
         e.preventDefault()
         e.returnValue = true
       }
     }
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [changed.length])
+  }, [changed.length, atRisk])
   useEffect(() => {
     if (!menu) return
     const clear = () => setMenu('')
@@ -335,21 +381,29 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     const visible =
       (Math.abs(session.center.x - p.x - p.w / 2) + p.w / 2) * zoom < width / 2 &&
       (Math.abs(session.center.y - p.y - p.h / 2) + p.h / 2) * zoom < height / 2
+    if (compact && existing) {
+      update({
+        active: p.id,
+        panes: panes.map((n) => (n.id === p.id ? next : n)),
+        autoFit: session.autoFit,
+      })
+    }
     const layoutFit = fit([...panes, next], width, height)
-    update({
-      active: p.id,
-      panes: existing ? panes.map((n) => (n.id === p.id ? next : n)) : [...panes, next],
-      ...(!existing && layoutFit.zoom >= 0.71
-        ? layoutFit
-        : !visible || zoom < 0.7
-          ? { center: { x: p.x + p.w / 2, y: p.y + p.h / 2 + 20 }, zoom: clamp(zoom, 0.82, 1.15) }
-          : {}),
-    })
+    if (!compact || !existing)
+      update({
+        active: p.id,
+        panes: existing ? panes.map((n) => (n.id === p.id ? next : n)) : [...panes, next],
+        ...(!existing && layoutFit.zoom >= 0.71
+          ? layoutFit
+          : !visible || zoom < 0.7
+            ? { center: { x: p.x + p.w / 2, y: p.y + p.h / 2 + 20 }, zoom: clamp(zoom, 0.82, 1.15) }
+            : {}),
+      })
     if (line)
       requestAnimationFrame(() =>
         editors.current
           .get(p.id)
-          ?.jump(line, offset === undefined ? undefined : editorOffset(files[path], offset)),
+          ?.jump(line, offset === undefined ? undefined : editorOffset(files[path], offset), !compact),
       )
   }
   async function readBranch() {
@@ -369,27 +423,70 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     const target = panes.find((p) => p.id === id)!
     if (
       !confirmed &&
+      !draft.protected &&
       changed.includes(target.path) &&
       panes.filter((p) => p.path === target.path).length === 1
     ) {
       setModal({ type: 'discard', path: id })
       return
     }
-    update(closeView(session, id))
-    setFocus('')
+    const after = closeView(session, id)
+    update(after)
+    setFocus(
+      compact && focus && after.panes?.some((p) => p.id === after.active && !p.collapsed)
+        ? (after.active ?? '')
+        : '',
+    )
     close()
   }
   function reopen() {
     if (!session.closed?.length) return note('No recently closed views in this workspace.')
-    setFocus('')
-    update(reopenView(session, ...dims(sideWidth)))
+    const next = reopenView(session, ...dims(sideWidth))
+    setFocus(compact ? (next.active ?? '') : '')
+    close()
+    update(next)
   }
   function trace() {
     if (current) setModal({ type: 'related' })
     else note('Open a file to trace its dependencies.')
   }
+  function changeFiles(from: string | null, to: string | null) {
+    if (!copies) throw Error('Open a browser copy first.')
+    const next = editCopy(files, layout, from, to)
+    const board = next.layout.boards[next.layout.index]
+    setFiles(next.files)
+    setLayout(next.layout)
+    setFocus(
+      (compact || focus) && board.panes.some((p) => p.id === board.active && !p.collapsed)
+        ? board.active
+        : '',
+    )
+    setHistory({ paths: [], at: -1 })
+    setUndo([])
+    const stars = explorer.stars.flatMap((p) => (p !== from ? [p] : to ? [to] : []))
+    changeExplorer({ path: to ? folderOf(to) : '', stars })
+    if (compact) setSide(false)
+    if (from && Object.hasOwn(modes, from)) {
+      const nextModes = { ...modes }
+      if (to) nextModes[to] = nextModes[from]
+      delete nextModes[from]
+      setModes(nextModes)
+      try {
+        if (persistLayout) localStorage.setItem(pref + '.modes', JSON.stringify(nextModes))
+      } catch {
+        note('Unable to persist language modes.')
+      }
+    }
+    close()
+  }
   function exportCopies() {
-    downloadCopies(files)
+    try {
+      downloadCopies(files)
+    } catch (e) {
+      note(message(e))
+      return
+    }
+    if (copies) setSaved(files)
     note('ZIP requested · Check your downloads. Originals are unchanged.')
   }
   function saveAll() {
@@ -427,7 +524,11 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       setFiles(batch(files, changes))
       setUndo([...undo, changes])
       open(changes[0].path, 1)
-      note('Applied to editor · Ctrl S to save')
+      note(
+        compact
+          ? 'Applied to editor · ' + (copies ? 'Export ZIP to keep a copy' : 'Tap Save all to save')
+          : 'Applied to editor · Ctrl S to save',
+      )
     } catch (e) {
       note(message(e))
     }
@@ -439,7 +540,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       setFiles(batch(files, group, true))
       setUndo(undo.slice(0, -1))
       open(group[0].path)
-      note('Wiring undone · Save to update disk')
+      note(copies ? 'Wiring undone in this copy' : 'Wiring undone · Save to update disk')
     } catch (e) {
       note(message(e))
     }
@@ -458,7 +559,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     }
   }
   async function changeProject(sample = false, force = false, direct = false) {
-    if (changed.length && !force) {
+    if (atRisk && !force) {
       setModal({ type: 'open', index: sample ? 1 : 0 })
       return
     }
@@ -483,7 +584,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     const selected = layout.boards[index]
     setLayout({ ...layout, index })
     setFocus(
-      compact && selected.panes.some((p) => p.id === selected.active && !p.collapsed)
+      compact &&
+        !selected.phoneCanvas &&
+        selected.panes.some((p) => p.id === selected.active && !p.collapsed)
         ? selected.active
         : '',
     )
@@ -504,7 +607,27 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       setFocus(focus ? '' : current.id)
     }
   }
+  const fileActions: [string, string, () => void][] = []
+  if (current) {
+    const find = () => {
+      close()
+      if (!focus) tabTo(active)
+      requestAnimationFrame(() => editors.current.get(active)?.key('find'))
+    }
+    fileActions.push(['Find and replace in file', 'Ctrl F', find])
+    if (isScript(current.path)) {
+      const inspect = (type: 'definition' | 'references') => {
+        close()
+        void navigate({ type, path: current.path, pos: activeCursor.pos })
+      }
+      fileActions.push(
+        ['Go to definition', 'F12', () => inspect('definition')],
+        ['Find references', 'Shift F12', () => inspect('references')],
+      )
+    }
+  }
   const commands: [string, string, () => void][] = [
+    ...fileActions,
     ['Open project', 'Ctrl O', () => changeProject()],
     ['Reveal active file', 'Ctrl Shift E', locate],
     ['Create connection', 'Ctrl Shift L', () => wire()],
@@ -520,13 +643,20 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     [copies ? 'Export ZIP' : 'Save all', 'Ctrl Shift S', () => saveAll()],
     ['Settings and shortcuts', '', () => setModal({ type: 'settings' })],
   ]
+  if (copies) commands.push(['Manage files', '', () => setModal({ type: 'files' })])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey,
         k = e.key.toLowerCase()
       if (opening) return
       if (k === 'escape') {
-        if (!modal && (e.target as Element)?.closest?.('.folder-filter')) return
+        if (
+          !modal &&
+          (e.target as Element)?.closest?.(
+            '.folder-filter,.cm-panel,.cm-editor:has(.cm-panel),.cm-editor:has(.cm-tooltip-autocomplete)',
+          )
+        )
+          return
         if (modal) close()
         else if (menu) setMenu('')
         else if (focus) setFocus('')
@@ -594,149 +724,233 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       .filter((l) => l.error === 'Circular dependency' && l.kind === 'import')
       .map((l) => ({ path: l.from, line: l.line, message: 'Circular dependency · ' + l.to })),
   ]
+  function tabTo(id: string) {
+    const target = panes.find((p) => p.id === id)
+    close()
+    setSide(false)
+    if (!target) {
+      locate()
+      return
+    }
+    if (target.collapsed)
+      update({ active: id, panes: panes.map((p) => (p.id === id ? { ...p, collapsed: false } : p)) })
+    else activate(id)
+    setFocus(id)
+  }
+  const swipe = useRef<{ x: number; y: number; at: number; edge: boolean } | null>(null)
+  const toggleSide = () => {
+    changeExplorer({ collapsed: false })
+    setSide(!side)
+  }
   const conflict = Object.keys(conflicts)[0]
   return (
-    <div className={'studio ' + (dark ? 'dark' : 'light') + (reduced ? ' reduced' : '')}>
-      <header className="appbar">
-        <div className="brand">
-          <Logo />
-          Nexus Studio
-        </div>
-        <button title="Toggle sidebar (Ctrl B)" onClick={() => setSide(!side)}>
-          <PanelLeft size={17} />
-        </button>
-        <div className="nav-travel">
-          <button title="Previous file" disabled={history.at <= 0} onClick={() => travel(-1)}>
-            <ChevronLeft size={18} />
+    <div
+      className={
+        'studio ' +
+        (dark ? 'dark' : 'light') +
+        (reduced ? ' reduced' : '') +
+        (compact ? ' phone' : '') +
+        (typing ? ' typing' : '')
+      }
+    >
+      {compact ? (
+        <PhoneHeader
+          project={project.name}
+          workspace={session.name}
+          spaces={() => setModal({ type: 'spaces' })}
+          search={() => setModal({ type: 'search' })}
+          open={() => changeProject()}
+          more={() => setModal({ type: 'more' })}
+        />
+      ) : (
+        <header className="appbar">
+          <div className="brand">
+            <Logo />
+            Nexus Studio
+          </div>
+          <button title="Toggle sidebar (Ctrl B)" onClick={() => setSide(!side)}>
+            <PanelLeft size={17} />
           </button>
-          <button
-            title="Next file"
-            disabled={history.at >= history.paths.length - 1}
-            onClick={() => travel(1)}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-        <button className="search" onClick={() => setModal({ type: 'search' })}>
-          <Search size={16} />
-          Search files or commands
-          <span className="spacer" />
-          <kbd>Ctrl K</kbd>
-        </button>
-        <span className="spacer" />
-        <button title="Undo wiring (Ctrl Alt Z)" disabled={!undo.length} onClick={undoLast}>
-          <Undo2 size={18} />
-        </button>
-        <button title="Toggle theme" onClick={() => setDark(!dark)}>
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <button title="Settings and shortcuts" onClick={() => setModal({ type: 'settings' })}>
-          <Settings2 size={18} />
-        </button>
-        <b />
-        <button className="primary" title="Open project (Ctrl O)" onClick={() => changeProject()}>
-          <FolderOpen size={16} />
-          Open project
-        </button>
-      </header>
-      <main>
-        <div className="stage">
-          <div className="stage-title">
-            <div className="relative">
-              <button
-                className="board-name"
-                onClick={() => setMenu(menu === 'boards' ? '' : 'boards')}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <Layers size={17} />
-                {session.name}
-                <ChevronDown size={14} />
-              </button>
-              {menu === 'boards' && (
-                <div className="dropdown" onPointerDown={(e) => e.stopPropagation()}>
-                  {layout.boards.map((w, i) => (
-                    <button key={i} onClick={() => choose(i)}>
-                      {w.name}
-                      {i === layout.index && <Check size={14} />}
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => {
-                      setMenu('')
-                      manage()
-                    }}
-                  >
-                    <Plus size={14} />
-                    New workspace
-                  </button>
-                </div>
-              )}
-            </div>
-            <b />
-            <span>{paths.length} files</span>
-            <i />{' '}
-            <button title="Find related files" onClick={trace}>
-              {wireCount} connections
+          <div className="nav-travel">
+            <button title="Previous file" disabled={history.at <= 0} onClick={() => travel(-1)}>
+              <ChevronLeft size={18} />
             </button>
-            <span className="spacer" />
-            <div className="relative" onPointerDown={(e) => e.stopPropagation()}>
-              <button
-                className="wiring-mode"
-                onClick={() => setMenu(menu === 'filters' ? '' : 'filters')}
-              >
-                <span className={session.filter === 'off' || error ? 'paused' : ''} />
-                {session.filter === 'all'
-                  ? 'Live Wiring'
-                  : session.filter === 'selected'
-                    ? 'Selected wires'
-                    : 'Wires hidden'}
-                <ChevronDown size={14} />
-              </button>
-              {menu === 'filters' && (
-                <Dropdown
-                  items={[
-                    ['all', 'All connections'],
-                    ['selected', 'Selected file'],
-                    ['off', 'Hide wires'],
-                  ]}
-                  current={session.filter}
-                  onSelect={(filter) => {
-                    update({ filter })
-                    setMenu('')
-                  }}
-                />
-              )}
-            </div>
-            <b />
-            {!!session.closed?.length && (
-              <button title="Reopen closed view (Ctrl Shift T)" onClick={reopen}>
-                <History size={16} />
-              </button>
-            )}
             <button
-              className="trace-button"
-              title="Trace dependencies (Ctrl R)"
-              disabled={!current}
-              onClick={trace}
+              title="Next file"
+              disabled={history.at >= history.paths.length - 1}
+              onClick={() => travel(1)}
             >
-              <Workflow size={16} />
-              Trace
-            </button>
-            {compact && current && (
-              <button
-                className="compact-focus"
-                title={focus ? 'Show canvas' : 'Focus active file'}
-                onClick={toggleFocus}
-              >
-                {focus ? <LayoutGrid size={17} /> : <PanelLeft size={17} />}
-              </button>
-            )}
-            <button className="auto" title="Arrange all windows" onClick={auto}>
-              <LayoutGrid size={15} />
-              Auto layout
+              <ChevronRight size={18} />
             </button>
           </div>
-          <div className="stage-area">
+          <button className="search" onClick={() => setModal({ type: 'search' })}>
+            <Search size={16} />
+            Search files or commands
+            <span className="spacer" />
+            <kbd>Ctrl K</kbd>
+          </button>
+          <span className="spacer" />
+          {copies && (
+            <button title="Manage files" onClick={() => setModal({ type: 'files' })}>
+              <Plus size={19} />
+            </button>
+          )}
+          <button title="Undo wiring (Ctrl Alt Z)" disabled={!undo.length} onClick={undoLast}>
+            <Undo2 size={18} />
+          </button>
+          <button title="Toggle theme" onClick={() => setDark(!dark)}>
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <button title="Settings and shortcuts" onClick={() => setModal({ type: 'settings' })}>
+            <Settings2 size={18} />
+          </button>
+          <b />
+          <button className="primary" title="Open project (Ctrl O)" onClick={() => changeProject()}>
+            <FolderOpen size={16} />
+            Open project
+          </button>
+        </header>
+      )}
+      <main>
+        <div className="stage">
+          {compact ? (
+            focus ? (
+              <FileTabs
+                board={session}
+                changed={changed}
+                select={tabTo}
+                closeTab={removePane}
+                show={() => setModal({ type: 'views' })}
+              />
+            ) : (
+              <div className="canvas-title">
+                <span>{paths.length} files</span>
+                <button onClick={trace}>{wireCount} connections</button>
+                <span className="spacer" />
+                <button onClick={auto}>Auto layout</button>
+              </div>
+            )
+          ) : (
+            <div className="stage-title">
+              <div className="relative">
+                <button
+                  className="board-name"
+                  onClick={() => setMenu(menu === 'boards' ? '' : 'boards')}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <Layers size={17} />
+                  {session.name}
+                  <ChevronDown size={14} />
+                </button>
+                {menu === 'boards' && (
+                  <div className="dropdown" onPointerDown={(e) => e.stopPropagation()}>
+                    {layout.boards.map((w, i) => (
+                      <button key={i} onClick={() => choose(i)}>
+                        {w.name}
+                        {i === layout.index && <Check size={14} />}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => {
+                        setMenu('')
+                        manage()
+                      }}
+                    >
+                      <Plus size={14} />
+                      New workspace
+                    </button>
+                  </div>
+                )}
+              </div>
+              <b />
+              <span>{paths.length} files</span>
+              <i />{' '}
+              <button title="Find related files" onClick={trace}>
+                {wireCount} connections
+              </button>
+              <span className="spacer" />
+              <div className="relative" onPointerDown={(e) => e.stopPropagation()}>
+                <button
+                  className="wiring-mode"
+                  onClick={() => setMenu(menu === 'filters' ? '' : 'filters')}
+                >
+                  <span className={session.filter === 'off' || error ? 'paused' : ''} />
+                  {session.filter === 'all'
+                    ? 'Live Wiring'
+                    : session.filter === 'selected'
+                      ? 'Selected wires'
+                      : 'Wires hidden'}
+                  <ChevronDown size={14} />
+                </button>
+                {menu === 'filters' && (
+                  <Dropdown
+                    items={[
+                      ['all', 'All connections'],
+                      ['selected', 'Selected file'],
+                      ['off', 'Hide wires'],
+                    ]}
+                    current={session.filter}
+                    onSelect={(filter) => {
+                      update({ filter })
+                      setMenu('')
+                    }}
+                  />
+                )}
+              </div>
+              <b />
+              {!!session.closed?.length && (
+                <button title="Reopen closed view (Ctrl Shift T)" onClick={reopen}>
+                  <History size={16} />
+                </button>
+              )}
+              <button
+                className="trace-button"
+                title="Trace dependencies (Ctrl R)"
+                disabled={!current}
+                onClick={trace}
+              >
+                <Workflow size={16} />
+                Trace
+              </button>
+              <button className="auto" title="Arrange all windows" onClick={auto}>
+                <LayoutGrid size={15} />
+                Auto layout
+              </button>
+            </div>
+          )}
+          <div
+            className="stage-area"
+            onTouchStartCapture={(e) => {
+              const t = e.touches[0]
+              const allowed =
+                compact &&
+                focus &&
+                !typing &&
+                !side &&
+                e.touches.length === 1 &&
+                (e.target as Element).closest('.editor-host')
+              swipe.current = allowed
+                ? { x: t.clientX, y: t.clientY, at: Date.now(), edge: t.clientX < 36 }
+                : null
+            }}
+            onTouchCancel={() => {
+              swipe.current = null
+            }}
+            onTouchEndCapture={(e) => {
+              const p = swipe.current
+              swipe.current = null
+              if (!p || Date.now() - p.at > 550 || e.touches.length) return
+              const t = e.changedTouches[0],
+                dx = t.clientX - p.x
+              if (Math.abs(dx) < 62 || Math.abs(dx) < 2 * Math.abs(t.clientY - p.y)) return
+              if (p.edge && dx > 0) {
+                locate()
+                return
+              }
+              const target = panes[panes.findIndex((v) => v.id === active) + (dx > 0 ? -1 : 1)]
+              if (target) tabTo(target.id)
+            }}
+          >
             {side && compact && !explorer.collapsed && (
               <button
                 className="side-shade"
@@ -767,6 +981,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               />
             )}
             <Canvas
+              compact={compact}
               key={layout.index}
               lift={lift}
               modes={modes}
@@ -803,65 +1018,244 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           )}
         </div>
       </main>
-      <footer className="status">
-        {branch ? (
-          <button title="Read local Git branch again" onClick={() => readBranch()}>
-            <GitBranch size={14} />
-            {branch}
-          </button>
-        ) : (
-          <span>
-            <HardDrive size={14} />
-            {copies ? 'Imported copies' : project.sample ? 'Sample project' : 'Local project'}
-          </span>
-        )}
-        <b />
-        <button title="Problems" onClick={() => setModal({ type: 'problems' })}>
-          <CircleX size={14} />
-          {graph.issues.length}
-          <AlertTriangle size={13} />
-          {graph.links.filter((l) => l.error === 'Circular dependency' && l.kind === 'import').length}
-        </button>
-        {copies ? (
-          <button onClick={exportCopies}>
-            <Save size={14} />
-            Export ZIP · {Object.keys(files).length} files
-          </button>
-        ) : changed.length > 0 ? (
-          <button onClick={() => saveAll()}>
-            <Save size={13} />
-            {changed.length} unsaved · Save all
-          </button>
-        ) : (
-          <span>
-            <Check size={14} />
-            {busy ? 'Analyzing…' : 'All saved'}
-          </span>
-        )}
-        <span className="spacer" />
-        {current && (
-          <>
+      {compact ? (
+        <>
+          <PhoneStatus
+            draft={draft.status}
+            current={current}
+            syntax={current ? (modes[current.path] ?? detect(current.path, files[current.path])) : ''}
+            line={activeCursor.line}
+            col={activeCursor.col}
+            working={busy}
+            issues={problems.length}
+            diagnostics={() => setModal({ type: 'problems' })}
+            copies={copies}
+            dirty={changed.length}
+            save={saveAll}
+            view={() => setModal({ type: 'views' })}
+            pick={() => setModal({ type: 'syntax' })}
+          />
+          {typing && !modal ? (
+            <Keys
+              press={(k) => editors.current.get(active)?.key(k)}
+              more={() => {
+                ;(document.activeElement as HTMLElement)?.blur()
+                setModal({ type: 'more' })
+              }}
+            />
+          ) : (
+            <Dock
+              files={toggleSide}
+              side={side}
+              editor={() => tabTo(active)}
+              canvas={() => {
+                setFocus('')
+                setSide(false)
+              }}
+              focus={focus}
+              current={current}
+              wire={() => wire()}
+              trace={trace}
+            />
+          )}
+        </>
+      ) : (
+        <footer className="status">
+          {branch ? (
+            <button title="Read local Git branch again" onClick={() => readBranch()}>
+              <GitBranch size={14} />
+              {branch}
+            </button>
+          ) : (
             <span>
-              Ln {activeCursor.line}, Col {activeCursor.col}
+              <HardDrive size={14} />
+              {copies
+                ? draft.status || 'Temporary copy'
+                : project.sample
+                  ? 'Sample project'
+                  : 'Local project'}
             </span>
-            <span>Spaces: 2</span>
-            <span>UTF-8</span>
+          )}
+          <b />
+          <button title="Problems" onClick={() => setModal({ type: 'problems' })}>
+            <CircleX size={14} />
+            {graph.issues.length}
+            <AlertTriangle size={13} />
+            {graph.links.filter((l) => l.error === 'Circular dependency' && l.kind === 'import').length}
+          </button>
+          {copies ? (
+            <button onClick={exportCopies}>
+              <Save size={14} />
+              Export ZIP · {Object.keys(files).length} files
+            </button>
+          ) : changed.length > 0 ? (
+            <button onClick={() => saveAll()}>
+              <Save size={13} />
+              {changed.length} unsaved · Save all
+            </button>
+          ) : (
             <span>
+              <Check size={14} />
+              {busy ? 'Analyzing…' : 'All saved'}
+            </span>
+          )}
+          <span className="spacer" />
+          {current && (
+            <>
+              <span>
+                Ln {activeCursor.line}, Col {activeCursor.col}
+              </span>
+              <span>Spaces: 2</span>
+              <span>UTF-8</span>
+              <span>
+                <button
+                  title="Change language mode (Ctrl Shift M)"
+                  onClick={() => setModal({ type: 'syntax' })}
+                >
+                  <Glyph path={current.path} size={13} />
+                  {modes[current.path] ?? detect(current.path, files[current.path])}
+                </button>
+              </span>
+            </>
+          )}
+          <b />
+          <button title="Keyboard shortcuts" onClick={() => setModal({ type: 'settings' })}>
+            <Keyboard size={16} />
+          </button>
+        </footer>
+      )}
+      {modal?.type === 'views' && (
+        <OpenViews
+          board={session}
+          changed={changed}
+          select={tabTo}
+          closeTab={removePane}
+          close={close}
+          reopen={reopen}
+        />
+      )}
+      {modal?.type === 'spaces' && (
+        <Dialog title="Workspaces" close={close}>
+          {layout.boards.map((w, i) => (
+            <div className="view-row" key={i}>
               <button
-                title="Change language mode (Ctrl Shift M)"
-                onClick={() => setModal({ type: 'syntax' })}
+                className={'result ' + (i === layout.index ? 'chosen' : '')}
+                onClick={() => choose(i)}
               >
-                <Glyph path={current.path} size={13} />
-                {modes[current.path] ?? detect(current.path, files[current.path])}
+                <Layers size={17} />
+                <span>{w.name}</span>
+                <small>{w.panes.length} views</small>
               </button>
-            </span>
-          </>
-        )}
-        <b />
-        <button title="Keyboard shortcuts" onClick={() => setModal({ type: 'settings' })}>
-          <Keyboard size={16} />
-        </button>
-      </footer>
+              <button title={'Manage ' + w.name} onClick={() => manage(i)}>
+                <Settings2 size={17} />
+              </button>
+            </div>
+          ))}
+          <button className="result accent" onClick={() => manage()}>
+            <Plus size={18} />
+            New workspace
+          </button>
+        </Dialog>
+      )}
+      {modal?.type === 'more' && (
+        <Dialog title="Workspace actions" close={close}>
+          <div className="quick-tools">
+            <button
+              onClick={() => {
+                close()
+                travel(-1)
+              }}
+              disabled={history.at <= 0}
+            >
+              <ChevronLeft />
+              Back
+            </button>
+            <button
+              onClick={() => {
+                close()
+                travel(1)
+              }}
+              disabled={history.at >= history.paths.length - 1}
+            >
+              Next
+              <ChevronRight />
+            </button>
+            <button onClick={() => setDark(!dark)}>
+              {dark ? <Sun /> : <Moon />}
+              {dark ? 'Light' : 'Dark'}
+            </button>
+          </div>
+          {fileActions.map(([label, , run]) => (
+            <button key={label} className="result" onClick={run}>
+              <Search size={17} />
+              {label}
+            </button>
+          ))}
+          <button className="result" onClick={() => setModal({ type: 'views' })}>
+            <Layers size={18} />
+            Open views <small>{panes.length}</small>
+          </button>
+          <button className="result" onClick={() => setModal({ type: 'problems' })}>
+            <AlertTriangle size={18} />
+            Problems <small>{problems.length}</small>
+          </button>
+          {!!undo.length && (
+            <button
+              className="result"
+              onClick={() => {
+                close()
+                undoLast()
+              }}
+            >
+              <Undo2 size={18} />
+              Undo wiring
+            </button>
+          )}
+          {current && (
+            <button className="result" onClick={() => open(current.path, 1, true)}>
+              <Plus size={18} />
+              Open second view
+            </button>
+          )}
+          {!!session.closed?.length && (
+            <button className="result" onClick={reopen}>
+              <History size={18} />
+              Reopen closed view
+            </button>
+          )}
+          {copies && (
+            <button className="result" onClick={() => setModal({ type: 'files' })}>
+              <Plus size={18} />
+              Manage files
+            </button>
+          )}
+          <button
+            className="result"
+            onClick={() => {
+              exportCopies()
+              close()
+            }}
+          >
+            <Save size={18} />
+            {copies ? 'Export project ZIP' : 'Download a ZIP copy'}
+          </button>
+          <label className="filter-field">
+            Show connections
+            <select
+              onChange={(e) => update({ filter: e.target.value as Board['filter'] })}
+              value={session.filter}
+            >
+              <option value="all">All</option>
+              <option value="selected">Active file</option>
+              <option value="off">None</option>
+            </select>
+          </label>
+          <button className="result" onClick={() => setModal({ type: 'settings' })}>
+            <Settings2 size={18} />
+            Settings and shortcuts
+          </button>
+        </Dialog>
+      )}
       {opening && <div className="overlay">Opening project…</div>}
       {modal?.type === 'syntax' && current && (
         <SyntaxPicker
@@ -874,7 +1268,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             else delete next[current.path]
             setModes(next)
             try {
-              localStorage.setItem(pref + '.modes', JSON.stringify(next))
+              if (persistLayout) localStorage.setItem(pref + '.modes', JSON.stringify(next))
             } catch {
               note('Language mode is temporary. Storage unavailable.')
             }
@@ -905,7 +1299,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           submit={(s) => {
             setLayout(s)
             if (compact) setSide(false)
-            setFocus('')
+            const b = s.boards[s.index]
+            setFocus(compact && b.panes.some((p) => p.id === b.active && !p.collapsed) ? b.active : '')
             close()
           }}
         />
@@ -914,7 +1309,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         <Dialog title="Unsaved file" close={close}>
           <p className="note">
             Closing this view keeps your changes in memory. Reopen the file to continue editing, or use
-            Save all.
+            {copies ? 'Export ZIP.' : 'Save all.'}
           </p>
           <footer>
             <button onClick={close}>Cancel</button>
@@ -924,15 +1319,19 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           </footer>
         </Dialog>
       )}
+      {modal?.type === 'files' && copies && (
+        <FileManager files={files} current={current?.path} change={changeFiles} close={close} />
+      )}
       {modal?.type === 'browser' && (
         <BrowserOpen
           close={close}
           folder={() => changeProject(false, true, true)}
-          select={async (list) => {
+          activeKey={project.key}
+          load={async (pending) => {
             close()
             setOpening(true)
             try {
-              replace(await importCopies(list))
+              replace(await pending)
             } catch (e) {
               note(message(e))
             } finally {
@@ -943,9 +1342,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       )}
       {modal?.type === 'open' && (
         <Dialog title="Discard unsaved changes?" close={close}>
-          <p className="note">
-            {changed.length} files have unsaved edits. Opening another project will discard them.
-          </p>
+          <p className="note">Changes have not been saved. Opening another project may discard them.</p>
           <footer>
             <button onClick={close}>Cancel</button>
             <button className="danger" onClick={() => changeProject(!!modalIndex, true)}>
@@ -1077,8 +1474,8 @@ function App() {
     [error, setError] = useState('')
   const replace = (p: Project) => set({ project: p, id: Date.now() })
   useEffect(() => {
-    platform
-      .open(true)
+    restoreSession()
+      .then((draft) => draft ?? platform.open(true))
       .then((p) => p && replace(p))
       .catch((e) => setError(message(e)))
   }, [])

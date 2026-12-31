@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  isScript,
   accepted,
   validText,
   limits,
@@ -33,7 +34,23 @@ const sampleKey = 'orbit.web.v1'
 const initial = Object.fromEntries(
   Object.entries(example).map(([k, v]) => [k.substring('../example/'.length), v]),
 )
-const sampleFiles = (): Sources => JSON.parse(localStorage.getItem(sampleKey) ?? 'null') ?? initial
+export function preference(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const sampleFiles = (): Sources => {
+  try {
+    const data = JSON.parse(preference(sampleKey) ?? 'null')
+    if (data && Object.keys(initial).every((key) => typeof data[key] === 'string'))
+      return Object.fromEntries(Object.keys(initial).map((key) => [key, data[key]]))
+  } catch {
+    /* Corrupt or blocked storage must not prevent opening the editor. */
+  }
+  return initial
+}
 const fileText = async (h: FileSystemFileHandle) => {
   const f = await h.getFile()
   if (f.size > limits.file) throw Error('Size limit exceeded')
@@ -80,6 +97,7 @@ const web: NonNullable<Window['studio']> = {
       }
     }
     await walk(dir)
+    if (!next.size) throw Error('No supported text files in this folder.')
     handles = next
     return {
       files,
@@ -123,6 +141,13 @@ export function useLanguage(files: Sources) {
   const latest = useRef(files)
   latest.current = files
   useEffect(() => {
+    setGraph(blank)
+    setError('')
+    if (!Object.keys(latest.current).some(isScript)) {
+      rpc.current = null
+      setBusy(false)
+      return
+    }
     const worker = new Worker(new URL('./intelligence.worker.ts', import.meta.url), { type: 'module' })
     let sent: Sources = {},
       n = 0,
@@ -150,7 +175,12 @@ export function useLanguage(files: Sources) {
     }
     function flush() {
       const snapshot = latest.current
-      const changes = Object.fromEntries(Object.entries(snapshot).filter(([k, v]) => sent[k] !== v))
+      // Link resolution needs non-script names, never their potentially large bodies.
+      const changes = Object.fromEntries(
+        Object.entries(snapshot)
+          .filter(([k, v]) => !n || (isScript(k) && sent[k] !== v))
+          .map(([k, v]) => [k, isScript(k) ? v : '']),
+      )
       if (n && Object.keys(changes).length === 0) return
       const id = ++ticket
       setBusy(true)
@@ -174,17 +204,20 @@ export function useLanguage(files: Sources) {
     flush()
     return () => {
       alive = false
+      rpc.current = null
       worker.terminate()
+      for (const q of queue.values()) q.reject(Error('Project file list changed'))
       queue.clear()
     }
-  }, [])
+  }, [Object.keys(files).join('\n')])
   useEffect(() => {
     const t = setTimeout(() => rpc.current?.flush(), 180)
     return () => clearTimeout(t)
   }, [files])
   function query<T>(r: Request) {
-    rpc.current!.flush()
-    return rpc.current!.ask<T>(r)
+    if (!rpc.current) return Promise.reject<T>(Error('Open a JS or TS file for language analysis.'))
+    rpc.current.flush()
+    return rpc.current.ask<T>(r)
   }
   return { graph, query, busy, error }
 }

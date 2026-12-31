@@ -75,6 +75,7 @@ const shell = precache.filter(
     !path.endsWith('.js') ||
     path === './install.js' ||
     path.includes('/intelligence.worker-') ||
+    path.includes('/zip.worker-') ||
     index.includes(path),
 )
 const worker = await readFile('scripts/offline.js', 'utf8')

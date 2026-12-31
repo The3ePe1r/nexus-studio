@@ -1,3 +1,4 @@
+import { phoneChecks } from './phone.mjs'
 import { chromium, devices } from 'playwright'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
@@ -182,6 +183,7 @@ try {
   const archive = unzipSync(await readFile(await (await download).path()))
   assert.equal(strFromU8(archive['app.ts']), 'export const version = 2')
   console.log('✓ Mobile touch, focus/canvas, Trace, Explorer, import, edit and local ZIP export')
+  await phoneChecks(browser, origin, watch)
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
