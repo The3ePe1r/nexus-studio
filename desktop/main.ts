@@ -10,7 +10,12 @@ let root: ProjectRoot,
   dirty = false
 app.setName('Nexus Studio')
 app.whenReady().then(async () => {
-  Menu.setApplicationMenu(null)
+  if (process.platform === 'win32') app.setAppUserModelId('studio.nexus.editor')
+  Menu.setApplicationMenu(
+    process.platform === 'darwin'
+      ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+      : null,
+  )
   const w = new BrowserWindow({
     width: 1520,
     height: 960,
@@ -18,6 +23,7 @@ app.whenReady().then(async () => {
     minHeight: 620,
     backgroundColor: '#101115',
     title: 'Nexus Studio',
+    icon: join(__dirname, 'branding', 'icon-512.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       sandbox: true,

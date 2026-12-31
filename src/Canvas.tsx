@@ -333,7 +333,8 @@ export function Canvas(props: Props) {
   useLayoutEffect(() => {
     const canvas = ref.current!,
       area = canvas.parentElement!
-    area.style.backgroundSize = 20 * z + 'px ' + 20 * z + 'px'
+    const spacing = Math.max(12, 20 * z)
+    area.style.backgroundSize = spacing + 'px ' + spacing + 'px'
     area.style.backgroundPosition = dx + canvas.offsetLeft + 'px ' + dy + 'px'
   })
   const mode = level(z),
@@ -698,7 +699,9 @@ export function Canvas(props: Props) {
               >
                 <Folder size={42} />
                 {m.name}
-                <small>{m.items.length} files</small>
+                <small>
+                  {m.items.length} {m.items.length === 1 ? 'file' : 'files'}
+                </small>
               </button>
             ))}
           </>

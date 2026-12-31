@@ -63,10 +63,22 @@ import {
   reviseBoard,
 } from '../core/navigation'
 import './motion.css'
+import './mobile.css'
+import { BrowserOpen, downloadCopies } from './Portable'
+import { importCopies } from '../core/portable'
 
 type Modal =
   | {
-      type: 'search' | 'settings' | 'problems' | 'workspace' | 'related' | 'open' | 'discard' | 'reload'
+      type:
+        | 'browser'
+        | 'search'
+        | 'settings'
+        | 'problems'
+        | 'workspace'
+        | 'related'
+        | 'open'
+        | 'discard'
+        | 'reload'
       index?: number
       path?: string
     }
@@ -94,18 +106,32 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   useEffect(() => {
     localStorage.setItem('motion', reduced ? 'reduced' : 'full')
   }, [reduced])
-  const [side, setSide] = useState(true)
+  const [compact, setCompact] = useState(() => innerWidth < 760)
+  const [side, setSide] = useState(() => innerWidth >= 760)
+  const copies = project.key.startsWith('copy:')
+  useEffect(() => {
+    const mq = matchMedia('(max-width:759px)')
+    const changed = () => {
+      setCompact(mq.matches)
+      setSide(!mq.matches)
+    }
+    mq.addEventListener('change', changed)
+    return () => mq.removeEventListener('change', changed)
+  }, [])
   const [dark, setDark] = useState(() => localStorage.getItem('theme') !== 'light')
   const [files, setFiles] = useState<Sources>(project.files),
     [saved, setSaved] = useState<Sources>(project.files)
   const [layout, setLayout] = useState<Layout>(
     () =>
       restore(localStorage.getItem(pref), files) ??
-      initial(files, ...dims(navigatorWidth + gutter), project.sample),
+      initial(files, ...dims(compact ? 0 : navigatorWidth + gutter), project.sample),
   )
   const [modal, setModal] = useState<Modal | null>(null)
   const [menu, setMenu] = useState('')
-  const [focus, setFocus] = useState('')
+  const [focus, setFocus] = useState(() => {
+    const w = layout.boards[layout.index]
+    return compact && w.panes.some((p) => p.id === w.active && !p.collapsed) ? w.active : ''
+  })
   const [undo, setUndo] = useState<Change[][]>([])
   const [history, setHistory] = useState<{ paths: string[]; at: number }>({ paths: [], at: -1 })
   const [notice, setNotice] = useState(
@@ -128,7 +154,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   useEffect(() => {
     if (!side) setReveal(0)
   }, [side])
-  const sideWidth = side ? reserve(explorer) : 0
+  const sideWidth = side && !compact ? reserve(explorer) : 0
   const changeExplorer = (patch: Partial<ExplorerState>) =>
     setExplorer((prev) => ({ ...prev, ...patch }))
   function locate() {
@@ -233,7 +259,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     return () => window.removeEventListener('pointerdown', clear)
   }, [menu])
   const checking = useRef(false)
-  const fileList = paths.join('\n')
+  const fileList = copies ? '' : paths.join('\n')
   useEffect(() => {
     let stale = false
     async function check() {
@@ -255,6 +281,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         checking.current = false
       }
     }
+    if (copies) return
     const timer = setInterval(check, 3500)
     window.addEventListener('focus', check)
     return () => {
@@ -304,6 +331,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       }
       setFocus('')
     } else if (focus) setFocus(p.id)
+    if (compact) {
+      setSide(false)
+      setFocus(p.id)
+    }
     const next = { ...p, collapsed: false, line: line ?? p.line }
     const visible =
       (Math.abs(session.center.x - p.x - p.w / 2) + p.w / 2) * zoom < width / 2 &&
@@ -361,7 +392,16 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     if (current) setModal({ type: 'related' })
     else note('Open a file to trace its dependencies.')
   }
+  function exportCopies() {
+    downloadCopies(files)
+    note('ZIP requested · Check your downloads. Originals are unchanged.')
+  }
+  function saveAll() {
+    if (copies) return exportCopies()
+    changed.forEach((p) => save(p))
+  }
   async function save(path: string) {
+    if (copies) return exportCopies()
     if (files[path] === saved[path]) {
       note('No unsaved changes')
       return
@@ -421,9 +461,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       note(message(e))
     }
   }
-  async function changeProject(sample = false, force = false) {
+  async function changeProject(sample = false, force = false, direct = false) {
     if (changed.length && !force) {
       setModal({ type: 'open', index: sample ? 1 : 0 })
+      return
+    }
+    if (!window.studio && !sample && !direct) {
+      setModal({ type: 'browser' })
       return
     }
     close()
@@ -439,8 +483,14 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     }
   }
   const choose = (index: number) => {
+    if (compact) setSide(false)
+    const selected = layout.boards[index]
     setLayout({ ...layout, index })
-    setFocus('')
+    setFocus(
+      compact && selected.panes.some((p) => p.id === selected.active && !p.collapsed)
+        ? selected.active
+        : '',
+    )
     setMenu('')
     close()
   }
@@ -453,6 +503,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const modalIndex = modal && 'index' in modal ? modal.index : undefined
   const toggleFocus = () => {
     if (current) {
+      if (compact) setSide(false)
       if (current.collapsed) open(current.path)
       setFocus(focus ? '' : current.id)
     }
@@ -469,7 +520,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     ['Reopen closed view', 'Ctrl Shift T', reopen],
     ['Fit to view', 'Ctrl 0', fitView],
     ['Auto layout', '', auto],
-    ['Save all', 'Ctrl Shift S', () => changed.forEach((p) => save(p))],
+    [copies ? 'Export ZIP' : 'Save all', 'Ctrl Shift S', () => saveAll()],
     ['Settings and shortcuts', '', () => setModal({ type: 'settings' })],
   ]
   useEffect(() => {
@@ -500,8 +551,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         else if (k === 'o') run(() => changeProject())
         else if (k === 'b') run(() => setSide(!side))
         else if (k === 'e' && e.shiftKey) run(locate)
-        else if (k === 's')
-          run(() => (e.shiftKey ? changed.forEach((p) => save(p)) : current && save(current.path)))
+        else if (k === 's') run(() => (e.shiftKey ? saveAll() : current && save(current.path)))
         else if (
           k === 'z' &&
           (e.altKey ||
@@ -674,18 +724,34 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               <Workflow size={16} />
               Trace
             </button>
+            {compact && current && (
+              <button
+                className="compact-focus"
+                title={focus ? 'Show canvas' : 'Focus active file'}
+                onClick={toggleFocus}
+              >
+                {focus ? <LayoutGrid size={17} /> : <PanelLeft size={17} />}
+              </button>
+            )}
             <button className="auto" title="Arrange all windows" onClick={auto}>
               <LayoutGrid size={15} />
               Auto layout
             </button>
           </div>
           <div className="stage-area">
+            {side && compact && !explorer.collapsed && (
+              <button
+                className="side-shade"
+                aria-label="Close Explorer"
+                onClick={() => setSide(false)}
+              />
+            )}
             {side && (
               <Explorer
                 project={project.name}
                 layout={layout}
                 index={folders}
-                state={explorer}
+                state={compact ? { ...explorer, dock: 'left' } : explorer}
                 update={changeExplorer}
                 reveal={reveal}
                 onLift={setLift}
@@ -747,7 +813,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         ) : (
           <span>
             <HardDrive size={14} />
-            {project.sample ? 'Sample project' : 'Local project'}
+            {copies ? 'Imported copies' : project.sample ? 'Sample project' : 'Local project'}
           </span>
         )}
         <b />
@@ -757,8 +823,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           <AlertTriangle size={13} />
           {graph.links.filter((l) => l.error === 'Circular dependency' && l.kind === 'import').length}
         </button>
-        {changed.length > 0 ? (
-          <button onClick={() => changed.forEach((p) => save(p))}>
+        {copies ? (
+          <button onClick={exportCopies}>
+            <Save size={14} />
+            Export ZIP · {Object.keys(files).length} files
+          </button>
+        ) : changed.length > 0 ? (
+          <button onClick={() => saveAll()}>
             <Save size={13} />
             {changed.length} unsaved · Save all
           </button>
@@ -810,6 +881,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           close={close}
           submit={(s) => {
             setLayout(s)
+            if (compact) setSide(false)
             setFocus('')
             close()
           }}
@@ -828,6 +900,23 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             </button>
           </footer>
         </Dialog>
+      )}
+      {modal?.type === 'browser' && (
+        <BrowserOpen
+          close={close}
+          folder={() => changeProject(false, true, true)}
+          select={async (list) => {
+            close()
+            setOpening(true)
+            try {
+              replace(await importCopies(list))
+            } catch (e) {
+              note(message(e))
+            } finally {
+              setOpening(false)
+            }
+          }}
+        />
       )}
       {modal?.type === 'open' && (
         <Dialog title="Discard unsaved changes?" close={close}>
@@ -886,6 +975,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               ...dims(sideWidth),
             )
             setLayout({ boards: [...layout.boards, next], index: layout.boards.length })
+            if (compact) setSide(false)
             setFocus('')
             close()
           }}
@@ -931,10 +1021,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             </button>
           )}
           <h4>Keyboard shortcuts</h4>
+          {/Mac|iPhone|iPad/.test(navigator.platform) && (
+            <p className="note">Use ⌘ Command in place of Ctrl.</p>
+          )}
           {[
             ['Search files and code', 'Ctrl K'],
             ...commands,
-            ['Save file', 'Ctrl S'],
+            [copies ? 'Export ZIP of copies' : 'Save file', 'Ctrl S'],
             ['Go to definition', 'F12'],
             ['Find references', 'Shift F12'],
             ['Edit active file', 'F2'],

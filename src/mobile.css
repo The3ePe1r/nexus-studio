@@ -1,0 +1,243 @@
+@media (max-width: 759px) {
+  .appbar {
+    padding: 0 8px;
+    height: 54px;
+    gap: 1px;
+  }
+  .brand {
+    font-size: 0;
+    gap: 0;
+    margin-right: 3px;
+  }
+  .appbar .search {
+    position: static;
+    transform: none;
+    width: 32px;
+    gap: 0;
+    border: 0;
+    background: none;
+    padding: 0;
+  }
+  .appbar kbd,
+  .appbar .search .spacer,
+  .appbar b {
+    display: none;
+  }
+  .appbar .primary {
+    font-size: 0;
+    gap: 0;
+    padding: 9px;
+  }
+  .appbar button {
+    min-height: 34px;
+    min-width: 32px;
+  }
+  .appbar .brand svg {
+    width: 23px;
+  }
+  .stage-title {
+    height: 45px;
+    gap: 1px;
+    padding: 0 5px;
+  }
+  .stage-title .board-name {
+    max-width: 34vw;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .stage-title .wiring-mode {
+    font-size: 11px;
+    gap: 4px;
+    padding: 5px;
+  }
+  .stage-title > .auto {
+    display: none;
+  }
+  .stage-title > button.compact-focus {
+    display: flex;
+  }
+  .stage-title > button.trace-button {
+    display: flex;
+    font-size: 0;
+    gap: 0;
+    margin: 0;
+  }
+  .wiring-mode span {
+    flex-shrink: 0;
+  }
+  .side-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: #03050870;
+    border-radius: 0;
+  }
+  .side-shade:hover:not(:disabled) {
+    background: #03050870;
+  }
+  .tools {
+    padding: 3px;
+    max-width: calc(100% - 12px);
+  }
+  .tools b {
+    margin: 0 2px;
+  }
+  .tools button {
+    width: clamp(24px, 8vw, 33px);
+    height: 34px;
+    padding: 3px;
+  }
+  .tools button.percent {
+    width: 41px;
+    font-size: 11px;
+  }
+  .status {
+    height: 28px;
+    padding: 0 8px;
+    gap: 3px;
+    font-size: 11px;
+    overflow: hidden;
+  }
+  .status > span:not(:first-child, :last-of-type, .spacer) {
+    display: none;
+  }
+  .status > span:last-of-type {
+    max-width: 29vw;
+    overflow: hidden;
+  }
+  .status button {
+    padding: 3px;
+    flex-shrink: 0;
+  }
+  .status span {
+    flex-shrink: 1;
+    white-space: nowrap;
+  }
+  .status > button:last-child {
+    display: none;
+  }
+  .toast {
+    width: max-content;
+    max-width: 94%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pair {
+    flex-direction: column;
+    align-items: stretch;
+    display: flex;
+  }
+  .dialog,
+  .dialog.wide:has(.trace) {
+    width: 96vw;
+    max-height: 92dvh;
+    padding: 16px 12px;
+  }
+  .dialog footer {
+    flex-wrap: wrap;
+  }
+  .pane.focus .editor-host {
+    min-height: 0;
+  }
+  .pane.focus .pane-main {
+    flex-direction: column;
+  }
+  .pane.focus .panel {
+    height: 42%;
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .pane.focus .pane-head {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .pane.focus .pane-foot {
+    gap: 3px;
+  }
+  .navigator .folder-actions button[title^='Dock'] {
+    display: none;
+  }
+  .trace-nav {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .trace-nav .primary {
+    padding: 7px 8px;
+  }
+  .trace-nav button:not(.primary) {
+    max-width: 40vw;
+  }
+  .trace-map {
+    padding: 6px 0;
+  }
+  .trace-web {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    gap: 9px;
+  }
+  .trace-web > svg,
+  .trace-none,
+  .trace-detail small {
+    display: none;
+  }
+  .trace-column,
+  .trace-center,
+  .trace-node,
+  .trace-heading {
+    position: static;
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+  .trace-heading {
+    display: inline-flex;
+    margin: 7px;
+    gap: 5px;
+    font-size: 9px;
+  }
+  .trace-center {
+    order: -1;
+    margin: 4px 10px;
+    padding: 12px;
+  }
+  .trace-center button {
+    margin-top: 8px;
+  }
+  .trace-node {
+    width: calc(100% - 20px);
+    padding: 9px 10px;
+    margin: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .trace-column .trace-node small {
+    display: none;
+  }
+  .trace-node strong {
+    max-width: 33vw;
+  }
+  .trace-column.users .trace-node {
+    border-left: 3px solid var(--violet-wire);
+  }
+  .trace-column.dependencies .trace-node {
+    border-left: 3px solid var(--accent);
+  }
+  .trace-detail > div {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .trace-events button {
+    font-size: 11px;
+    padding: 4px;
+  }
+  .trace-events {
+    height: auto;
+    max-height: 120px;
+  }
+}

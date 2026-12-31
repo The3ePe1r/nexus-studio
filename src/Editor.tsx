@@ -118,6 +118,7 @@ export function Editor(props: Props) {
       indentOnInput(),
       closeBrackets(),
       lang,
+      ...(matchMedia('(max-width:759px)').matches ? [EditorView.lineWrapping] : []),
       syntaxHighlighting(style),
       EditorView.contentAttributes.of({ 'aria-label': 'Edit ' + path, spellcheck: 'false' }),
       EditorState.tabSize.of(2),

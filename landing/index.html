@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#080a0e" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
+    />
+    <title>Nexus Studio — A spatial IDE for JavaScript and TypeScript</title>
+    <meta
+      name="description"
+      content="Explore your project on an infinite canvas. Edit real files, trace dependencies and review every proposed code change. Available on macOS, Windows, Linux and the web."
+    />
+    <link rel="icon" href="assets/nexus.svg" />
+    <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="landing.css" />
+    <script src="availability.js" defer></script>
+    <script src="landing.js" defer></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="logo" viewBox="0 0 32 32" stroke="none">
+        <path d="M3 8 10 4V20L3 25Z" fill="#42dec4" />
+        <path d="M3 8 10 4 29 24 22 28Z" fill="#79f5db" />
+        <path d="M22 4 29 0V24L22 17Z" transform="translate(0 3) scale(1 .87)" fill="#22bea9" />
+        <path d="M22 17 29 24 22 28Z" fill="#48dfbe" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+      </symbol>
+      <symbol id="earth" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.7" />
+        <ellipse cx="12" cy="12" rx="4" ry="9.7" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="11" height="8" rx="2" />
+        <rect x="10" y="14" width="11" height="7" rx="2" />
+        <path d="M17 5h4v5M3 15v4h3" />
+      </symbol>
+      <symbol id="trace" viewBox="0 0 24 24">
+        <rect x="2" y="8" width="7" height="7" rx="2" />
+        <rect x="15" y="2" width="7" height="7" rx="2" />
+        <rect x="15" y="15" width="7" height="7" rx="2" />
+        <path d="M9 11h1a2 2 0 0 0 2-2V7a2 2 0 0 1 2-2h1M9 12h1a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2h1" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path
+          d="M6 5.5a1.5 1.5 0 0 1 2.3-1.3L20 11a1.25 1.25 0 0 1 0 2L8.3 19.8A1.5 1.5 0 0 1 6 18.5Z"
+        />
+      </symbol>
+      <symbol id="windows" viewBox="0 0 24 24" stroke="none" fill="currentColor">
+        <path d="M1.5 1.5h10v10h-10zm11.1 0h10v10h-10zm-11.1 11h10v10h-10zm11.1 0h10v10h-10z" />
+      </symbol>
+      <symbol id="macos" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+        <path
+          d="M16.8 0c.3 2.6-1.9 5.1-4.6 5.3A5 5 0 0 1 16.8 0ZM21 8.4c-4.1 2.4-3.1 7.1.7 8.4-1 2.7-3.4 6.7-5.6 6.7-1.5 0-2.6-1-4.2-1-1.8 0-2.8 1-4.2 1-2.4 0-6.1-5.7-6.1-10.6 0-4 2.3-7 5.9-7 1.7 0 3.6 1.1 4.5 1.1 1 0 2.9-1.3 5-1.3 1.7 0 3.4.8 4 2.7Z"
+        />
+      </symbol>
+      <symbol id="linux" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="18" rx="3" />
+        <path d="m6 8 4.5 4L6 16m7 0h5" />
+      </symbol>
+    </svg>
+    <header id="top">
+      <div class="nav wrap">
+        <a class="wordmark" href="#top" dir="ltr"
+          ><svg><use href="#logo" /></svg>Nexus Studio</a
+        >
+        <nav id="nav-links">
+          <a href="#features" data-fa="امکانات">Features</a>
+          <a href="#wiring" data-fa="اتصال زنده">Live Wiring</a>
+          <a href="#downloads" data-fa="دانلود">Downloads</a>
+          <a href="#faq" data-fa="پرسش‌ها">FAQ</a>
+        </nav>
+        <div class="nav-actions">
+          <button id="language" aria-label="فارسی / English">
+            <svg><use href="#earth" /></svg><span lang="fa" data-fa="EN">فارسی</span>
+          </button>
+          <a class="btn slim" href="./ide/"
+            ><span data-fa="باز کردن در مرورگر">Open in browser</span><svg><use href="#out" /></svg
+          ></a>
+          <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav-links">
+            <svg viewBox="0 0 24 24"><path d="M3 7h18M3 16h18" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="tagline">
+        <div class="art" aria-hidden="true">
+          <div class="circuit west"></div>
+          <div class="circuit east"></div>
+        </div>
+        <div class="intro wrap">
+          <a class="news" href="#downloads"
+            ><span class="version" dir="ltr">v0.3.0</span
+            ><span data-fa="اکنون برای مک، ویندوز و لینوکس">Now on macOS, Windows &amp; Linux</span
+            ><svg><use href="#next" /></svg
+          ></a>
+          <h1 id="tagline">
+            <span data-fa="کدها به هم ">Code is </span><em data-fa="متصل‌اند.">connected.</em><br /><span
+              data-fa="ویرایشگرتان هم باید باشد."
+              >Your editor should be too.</span
+            >
+          </h1>
+          <p
+            data-fa="محیط توسعهٔ فضایی برای جاوااسکریپت و تایپ‌اسکریپت. روی یک بوم بی‌انتها کد بنویسید، وابستگی‌ها را ببینید و توابع را به هم وصل کنید."
+          >
+            A spatial IDE for JavaScript and TypeScript. Edit real files, trace dependencies, and wire
+            functions together on an infinite canvas.
+          </p>
+          <div class="actions">
+            <a class="btn primary" id="get" href="#downloads"
+              ><svg><use href="#down" /></svg><span>Download Nexus Studio</span></a
+            >
+            <button class="btn demo" data-play>
+              <svg><use href="#play" /></svg><span data-fa="تماشای دمو">Watch demo</span>
+            </button>
+          </div>
+        </div>
+        <div class="stage wrap">
+          <button class="frame" data-play aria-label="Watch the Nexus Studio demo">
+            <img
+              src="assets/studio.png"
+              width="1440"
+              height="900"
+              alt="Nexus Studio showing LoginForm connected to auth and session on a shared canvas"
+              fetchpriority="high"
+            />
+            <span class="play-hover"
+              ><svg><use href="#play" /></svg><span data-fa="تماشای دمو">Watch demo</span> · 0:30</span
+            >
+          </button>
+        </div>
+      </section>
+      <section id="features" class="wrap split block">
+        <div class="feature-copy">
+          <span class="label" data-fa="بوم پروژه">Project canvas</span>
+          <h2 data-fa="رد یک قابلیت را در کد دنبال کنید.">Follow a feature across files.</h2>
+          <div class="modes">
+            <button data-mode="trace" aria-pressed="true">
+              <svg><use href="#trace" /></svg><span data-fa="نقشهٔ وابستگی‌ها">Dependency trace</span>
+            </button>
+            <p
+              data-fa="ببینید چه فایل‌هایی از یک تابع استفاده می‌کنند. از هر اتصال به محل تعریف یا فراخوانی بروید."
+            >
+              See who calls a function and what it imports. Jump straight to the definition or any call
+              site.
+            </p>
+            <button data-mode="board" aria-pressed="false">
+              <svg><use href="#grid" /></svg><span data-fa="فضاهای کاری مستقل">Feature workspaces</span>
+            </button>
+            <p
+              data-fa="از فایل‌های مرتبط یک فضای کاری بسازید. چیدمان هر فضا مستقل می‌ماند و تغییرات کد در همهٔ نماها دیده می‌شود."
+            >
+              Turn a trace into a workspace. Keep a layout for each feature while every view shares the
+              same file.
+            </p>
+          </div>
+        </div>
+        <button class="shot" data-zoom aria-label="Enlarge feature preview">
+          <img
+            id="feature-image"
+            src="assets/trace.png"
+            alt="Dependency trace"
+            width="1440"
+            height="900"
+            loading="lazy"
+          /><svg><use href="#out" /></svg>
+        </button>
+      </section>
+      <section id="wiring" class="wrap block split">
+        <div class="feature-copy">
+          <span class="label" data-fa="اتصال زنده">Live Wiring</span>
+          <h2 data-fa="اتصال را رسم کنید. تغییر کد را ببینید.">
+            Draw a connection.<br />Review the diff.
+          </h2>
+          <p
+            data-fa="تابع صادرشده را به ورودی سازگار وصل کنید. Nexus با تحلیل کد، تغییر را پیشنهاد می‌دهد. پس از تأیید شما تغییر در ویرایشگر اعمال می‌شود و ذخیره روی دیسک یک مرحلهٔ جداست."
+          >
+            Drag an exported function to a compatible input. Nexus checks the types and proposes a code
+            change. You approve the diff before the editor changes. Saving to disk is a separate step.
+          </p>
+          <a class="text-link" href="./ide/"
+            ><span data-fa="آزمایش روی پروژهٔ نمونه">Try the sample project</span
+            ><svg><use href="#out" /></svg
+          ></a>
+        </div>
+        <button class="shot" data-zoom aria-label="Enlarge wiring preview">
+          <img
+            src="assets/review.png"
+            width="1440"
+            height="900"
+            loading="lazy"
+            alt="Review of a real import and an onClick handler before applying"
+          /><svg><use href="#out" /></svg>
+        </button>
+      </section>
+      <section id="downloads" class="wrap block">
+        <span class="label" data-fa="نسخهٔ ۰٫۳٫۰">Release 0.3.0</span>
+        <h2 data-fa="دانلود Nexus Studio">Download Nexus Studio</h2>
+        <div class="platforms"></div>
+        <p
+          class="security"
+          data-fa="بسته‌ها قابل حمل‌اند. نسخهٔ ویندوز امضای ناشر ندارد و نسخهٔ مک با امضای محلی، بدون تأیید اپل است. ممکن است سیستم‌عامل مانع اجرا شود. فقط نسخهٔ Linux x64 در محیط بومی آزمایش شده است."
+        >
+          Portable builds. Windows is unsigned. macOS is ad-hoc signed and not notarized. Your OS may
+          block launch. Only Linux x64 has been runtime-tested.
+        </p>
+        <a
+          class="checksum"
+          href="downloads/SHA256SUMS.txt"
+          download
+          data-fa="دریافت فایل بررسی صحت SHA-256"
+          >SHA-256 checksums</a
+        >
+        <div class="web-row">
+          <div>
+            <h3 data-fa="در مرورگر و روی موبایل">Web, iOS &amp; Android</h3>
+            <p
+              data-fa="برنامهٔ وب را در مرورگر باز کنید و از منو به صفحهٔ اصلی اضافه کنید. روی موبایل با کپی فایل‌ها کار کنید و خروجی ZIP بگیرید."
+            >
+              Open the web app and use Install or Add to Home Screen. On mobile, import local copies and
+              export a ZIP.
+            </p>
+          </div>
+          <a class="btn" href="./ide/"
+            ><span data-fa="باز کردن در مرورگر">Open in browser</span><svg><use href="#out" /></svg
+          ></a>
+        </div>
+      </section>
+      <section id="faq" class="wrap block questions">
+        <div>
+          <span class="label" data-fa="راهنما">FAQ</span>
+          <h2 data-fa="پرسش‌های رایج">Common questions</h2>
+        </div>
+        <div>
+          <details>
+            <summary data-fa="آیا کد از دستگاه من خارج می‌شود؟">Does my code leave my device?</summary>
+            <p
+              data-fa="تحلیل کد روی دستگاه انجام می‌شود. برای استفاده از ادیتور یا اتصال زنده به حساب کاربری یا کلید API نیازی ندارید."
+            >
+              Code analysis runs locally. The editor and Live Wiring work without an account, an API key,
+              or uploading your project.
+            </p>
+          </details>
+          <details>
+            <summary data-fa="آیا می‌توانم پروژهٔ فعلی را باز کنم؟">
+              Can I use an existing project?
+            </summary>
+            <p
+              data-fa="بله. در نسخهٔ دسکتاپ پوشهٔ پروژه را انتخاب کنید. چیدمان بوم جدا از فایل‌ها ذخیره می‌شود. فقط ذخیرهٔ صریح متن را تغییر می‌دهد."
+            >
+              Yes. Choose your project folder in the desktop app. Canvas layouts live outside the
+              project, and files are written only when you save.
+            </p>
+          </details>
+          <details>
+            <summary data-fa="کدام زبان‌ها پشتیبانی می‌شوند؟">Which languages are supported?</summary>
+            <p
+              data-fa="اتصال زنده الگوهای مشخص Import و فراخوانی توابع JS و TS و چند الگوی JSX را پشتیبانی می‌کند. برای CSS، JSON و Markdown پنل اختصاصی دارید."
+            >
+              Live Wiring supports specific JavaScript and TypeScript imports, function calls and JSX
+              patterns. CSS, JSON and Markdown have dedicated panels.
+            </p>
+          </details>
+          <details>
+            <summary data-fa="کدام نسخه را دانلود کنم؟">Which build should I download?</summary>
+            <p
+              data-fa="برای مک‌های سری M از Apple silicon و برای مک‌های قدیمی‌تر از Intel استفاده کنید. در ویندوز یا لینوکس پردازنده‌های Intel و AMD به x64 و پردازنده‌های ARM به ARM64 نیاز دارند."
+            >
+              Choose Apple silicon for M-series Macs or Intel for older Macs. On Windows and Linux,
+              choose x64 for Intel and AMD processors, or ARM64 for ARM devices.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="wordmark" href="#top" dir="ltr"
+        ><svg><use href="#logo" /></svg>Nexus Studio</a
+      ><a href="#top" data-fa="بازگشت به بالا ↑">Back to top ↑</a>
+    </footer>
+    <dialog id="viewer">
+      <form method="dialog">
+        <button aria-label="Close">
+          <svg><use href="#close" /></svg>
+        </button>
+      </form>
+      <video
+        controls
+        playsinline
+        preload="none"
+        poster="assets/studio.png"
+        src="assets/demo.mp4"
+        aria-label="Nexus Studio demo without audio"
+      ></video>
+      <img hidden alt="" />
+    </dialog>
+  </body>
+</html>
