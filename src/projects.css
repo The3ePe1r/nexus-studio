@@ -20,14 +20,14 @@
   font-size: 16px;
   letter-spacing: -0.6px;
 }
-.project-bar i {
+.project-bar > i {
   width: 1px;
   height: 17px;
   background: var(--rim);
   margin-inline: 6px;
   transform: rotate(16deg);
 }
-.project-bar span,
+.project-bar > span,
 .project-bar button,
 .local-recent header button,
 .project-foot {
@@ -455,7 +455,7 @@
   .project-bar > svg {
     width: 26px;
   }
-  .project-bar i {
+  .project-bar > i {
     margin-inline: 2px;
   }
   .project-bar > span {
@@ -599,7 +599,7 @@
     width: 23px;
     background: none;
   }
-  .project-bar i,
+  .project-bar > i,
   .project-bar > span {
     display: none;
   }

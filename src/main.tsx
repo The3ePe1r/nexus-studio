@@ -73,6 +73,7 @@ import { smallScreen, usePhoneViewport } from './touch'
 import { PhoneHeader, FileTabs, OpenViews, Keys, Dock, PhoneStatus } from './Mobile'
 import './phone.css'
 import './projects.css'
+import { useAccount, AccountProvider, AccountButton, AccountDialog } from './Account'
 import { Projects, NewFile, NewProject } from './Projects'
 import { Recovery } from './Library'
 import { BrowserOpen, downloadCopies, downloadFile, FileManager } from './Portable'
@@ -86,6 +87,7 @@ type Modal =
       type:
         | 'more'
         | 'recover'
+        | 'account'
         | 'views'
         | 'spaces'
         | 'files'
@@ -126,12 +128,13 @@ function Studio({
   const pref = 'nexus.v1.' + project.key
   const cache = useRef<ViewCache>(new Map()).current
   const [lift, setLift] = useState('')
-  const [reduced, setReduced] = useState(() => preference('motion') === 'reduced')
-  useEffect(() => {
-    try {
-      localStorage.setItem('motion', reduced ? 'reduced' : 'full')
-    } catch {}
-  }, [reduced])
+  const {
+    current: { dark, reduced, font },
+    change,
+  } = useAccount()
+  const setDark = (dark: boolean) => change({ dark })
+  const setReduced = (reduced: boolean) => change({ reduced })
+  const accounts = () => setModal({ type: 'account' })
   const [compact, setCompact] = useState(() => matchMedia(smallScreen).matches)
   const [side, setSide] = useState(
     () =>
@@ -151,7 +154,6 @@ function Studio({
     mq.addEventListener('change', changed)
     return () => mq.removeEventListener('change', changed)
   }, [])
-  const [dark, setDark] = useState(() => preference('theme') !== 'light')
   const [files, setFiles] = useState<Sources>(project.files),
     [saved, setSaved] = useState<Sources>(project.files)
   const firstView = useRef<boolean | null>(null)
@@ -318,11 +320,6 @@ function Studio({
     const t = setTimeout(() => note(''), 4000)
     return () => clearTimeout(t)
   }, [notice])
-  useEffect(() => {
-    try {
-      localStorage.setItem('theme', dark ? 'dark' : 'light')
-    } catch {}
-  }, [dark])
   // Coalesce pointer events without losing the last position on project switch or exit.
   const pending = useRef<Layout | null>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -752,6 +749,7 @@ function Studio({
     ['Fit to view', 'Ctrl 0', fitView],
     ['Auto layout', '', auto],
     [copies ? 'Export ZIP' : 'Save all', 'Ctrl Shift S', () => saveAll()],
+    ['Accounts and profiles', '', accounts],
     ['Settings and shortcuts', '', () => setModal({ type: 'settings' })],
   ]
   if (!window.studio && current) commands.push(['Download current file', '', downloadCurrent])
@@ -869,6 +867,7 @@ function Studio({
         (compact ? ' phone' : '') +
         (typing ? ' typing' : '')
       }
+      style={{ '--editor-size': font + 'px' } as React.CSSProperties}
     >
       {compact ? (
         <PhoneHeader
@@ -925,6 +924,7 @@ function Studio({
           <button title="Toggle theme" onClick={() => setDark(!dark)}>
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
+          <AccountButton show={accounts} />
           <button title="Settings and shortcuts" onClick={() => setModal({ type: 'settings' })}>
             <Settings2 size={18} />
           </button>
@@ -1317,6 +1317,7 @@ function Studio({
       )}
       {modal?.type === 'more' && (
         <Dialog title="Workspace actions" close={close}>
+          <AccountButton full show={accounts} />
           <div className="quick-tools">
             <button
               onClick={() => {
@@ -1645,8 +1646,10 @@ function Studio({
           ))}
         </Dialog>
       )}
+      {modal?.type === 'account' && <AccountDialog close={close} />}
       {modal?.type === 'settings' && (
         <Dialog title="Studio settings" close={close}>
+          <AccountButton full show={accounts} />
           <p className="motto">Code is connected. Your editor should be too.</p>
           <button className="result" onClick={() => setDark(!dark)}>
             {dark ? 'Use light theme' : 'Use dark theme'}
@@ -1718,4 +1721,8 @@ function App() {
   if (!state) return <Projects load={replace} />
   return <Studio key={state.id} project={state.project} replace={replace} home={home} />
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <AccountProvider>
+    <App />
+  </AccountProvider>,
+)

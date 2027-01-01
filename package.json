@@ -1,6 +1,6 @@
 {
   "name": "nexus-studio",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "license": "MIT",
   "repository": "github:The3ePe1r/nexus-studio",
@@ -39,6 +39,7 @@
     "@fontsource-variable/jetbrains-mono": "6.0.2",
     "@lezer/highlight": "1.2.5",
     "@replit/codemirror-lang-svelte": "6.0.0",
+    "@supabase/auth-js": "2.121.0",
     "diff": "10.0.1",
     "fflate": "0.8.4",
     "lucide-react": "1.97.0",

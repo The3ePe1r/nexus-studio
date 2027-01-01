@@ -48,6 +48,12 @@ try {
   const original = await disk(target)
   await page.locator('.launch-map').waitFor()
   assert.equal(await page.locator('.cm-content').count(), 0)
+  await button('Accounts and profiles').click()
+  await button('New profile').click()
+  await page.getByLabel('Profile name').fill('Desktop')
+  await button('Create profile').click()
+  await button('Increase code size').click()
+  await click('Close')
   async function pick(dir) {
     await app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })
@@ -64,6 +70,12 @@ try {
   await button('Create file').click()
   const py = 'lib/main.py'
   await pane(py).locator('.cm-content').click()
+  assert.equal(
+    await pane(py)
+      .locator('.cm-editor')
+      .evaluate((el) => getComputedStyle(el).fontSize),
+    '15px',
+  )
   await page.keyboard.insertText('print(42)')
   await page.keyboard.press('Control+s')
   await pane(py).locator('.dirty-save').waitFor({ state: 'detached' })
@@ -83,6 +95,10 @@ try {
   console.log(
     '✓ Empty desktop home, native project creation, nested files, save and overwrite prevention',
   )
+  await button('Accounts and profiles').click()
+  await button('Default').click()
+  await click('Close')
+  console.log('✓ Desktop profile follows a new project and switches back to default')
   // Load a user layout in both fixture folders, as on a second launch.
   for (const dir of [other, project]) {
     const pref = 'nexus.v1.' + createHash('sha256').update(dir).digest('hex')

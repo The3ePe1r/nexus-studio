@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 contextBridge.exposeInMainWorld('studio', {
+  github: (challenge: string) => ipcRenderer.invoke('github-auth', challenge),
   open: () => ipcRenderer.invoke('open'),
   createProject: (name: string, first: string) => ipcRenderer.invoke('create-project', name, first),
   createFile: (id: string, path: string) => ipcRenderer.invoke('create-file', id, path),

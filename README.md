@@ -1,4 +1,4 @@
-# Nexus Studio · MVP 0.6.1
+# Nexus Studio · MVP 0.7.0
 
 **Code is connected. Your editor should be too.**
 
@@ -51,6 +51,19 @@ Builds, dependencies, test recordings and user projects stay out of the reposito
 - The ZIP reader accepts standard, unencrypted, single-volume archives with UTF-8 paths, using store or deflate compression. The archive limit is 16 MiB. Imported text is limited to 1,500 files, 512 KiB per file and 12 MiB in total. Unsupported files and dependency folders are skipped. A ZIP export contains the imported text and edits only. Keep the original archive for everything else.
 - Run `npm run build:site` and `npm run test:site` with Chromium available. The suite uses emulated touch and viewport sizes, including landscape and tablet layouts. Hardware keyboards, soft keyboards and browser-specific behavior still need testing on actual devices.
 
+## Accounts and profiles
+
+Select the profile icon on Projects or in the editor. On a phone open **… → Accounts and profiles**. Choose **New profile** to copy the current theme, code size and motion preference. Switch back to **Default** at any time. These profiles share the device's project library and provide no access control. Removing a profile removes its preferences only.
+
+The default build works offline with local profiles. Online sign-in is hidden until an operator configures Supabase. To run an account-enabled build on your own infrastructure:
+
+1. Apply the migration in [supabase/migrations](supabase/migrations) to a dedicated Supabase project. Check [the isolation test](tests/account-rls.sql) against a disposable local Supabase database with `psql -v ON_ERROR_STOP=1 -f tests/account-rls.sql`. It runs inside a transaction and rolls back.
+2. In [core/service.ts](core/service.ts), set the exact project origin and its public `sb_publishable_…` key. Keep private keys and provider secrets out of the repository, app and build. Set the authentication Site URL to your web IDE. Enable email sign-in and configure SMTP for public confirmation emails.
+3. For optional [GitHub login](https://supabase.com/docs/guides/auth/social-login/auth-github), configure the OAuth application with the Supabase callback `https://<project-ref>.supabase.co/auth/v1/callback`. Set the client ID and secret in the Supabase provider dashboard only. Add the exact IDE callback `https://nexus-studio-henna.vercel.app/ide/github.html` to the Supabase redirect allow list. If you host a fork, update `accountCallback` to your own HTTPS origin, including the callback path, before enabling the provider.
+4. Rebuild the website and desktop app. Sign in from **Accounts and profiles**. GitHub appears only if the server reports it enabled. On desktop, return the single-use code from the browser to the original sign-in dialog. Session data persists in this app's local storage. Sign out on shared devices.
+
+**Settings Sync** requires explicit opt-in on each device. It stores a single set of display settings per account. Changes sync after an edit, on focus, on reconnection or via **Sync now**. When both copies differ, choose **Use this device** or **Use cloud**. Switching local profiles or signing out turns sync off. **Remove cloud settings** deletes the synced copy after confirmation. Code, projects, layout, local profile names and file paths stay on the device.
+
 ## Languages
 
 Open UTF-8 text with any extension or no extension. Click the bottom bar language or press Ctrl+Shift+M to search 144 CodeMirror modes. This count includes dialects and templates. Highlighting loads on demand. The browser needs a connection the first time it fetches an additional mode. Unrecognized files open as plain text with word completion.
@@ -60,6 +73,12 @@ Vue, Svelte, JSX, TSX and Angular templates have dedicated modes. Astro uses HTM
 ## راهنمای فارسی
 
 یک محیط برنامه‌نویسی محلی برای کار با کد و ارتباط میان فایل‌ها روی بوم. رابط برنامه انگلیسی است.
+
+## حساب و پروفایل
+
+در صفحهٔ پروژه‌ها روی آیکون کاربر بزنید. روی موبایل از داخل ویرایشگر، **… ← Accounts and profiles** را باز کنید. هر پروفایل تم، اندازهٔ متن و میزان حرکت خودش را دارد. پروژه‌های محلی بین پروفایل‌ها مشترک‌اند و حذف پروفایل به فایل‌ها دست نمی‌زند.
+
+در نسخهٔ پیش‌فرض فقط پروفایل محلی فعال است. برای ورود آنلاین باید Supabase طبق راهنمای بالا پیکربندی شود. در نسخهٔ متصل، پس از ورود هم همگام‌سازی به انتخاب شما فعال می‌شود و فقط سه تنظیم نمایش را منتقل می‌کند. در صورت تعارض می‌توان نسخهٔ محلی یا ابری را انتخاب کرد. با خروج از حساب یا تعویض پروفایل، همگام‌سازی این دستگاه متوقف می‌شود.
 
 ## اجرا
 
@@ -172,7 +191,7 @@ npm run serve:site
 
 ### امنیت و نگهداری داده
 
-- برنامهٔ دسکتاپ از IPC محدود، context isolation، sandbox رندرر، محدودیت ناوبری و CSP محلی استفاده می‌کند. برای محتوای برنامه درخواست شبکهٔ HTTP و WebSocket بسته است. رابط به Node یا shell دسترسی مستقیم ندارد. دستورات، hookها، تنظیمات اجرایی و وابستگی‌های پروژهٔ انتخابی اجرا نمی‌شوند.
+- برنامهٔ دسکتاپ از IPC محدود، context isolation، sandbox رندرر، محدودیت ناوبری و CSP محلی استفاده می‌کند. ارتباط شبکهٔ برنامه به‌طور پیش‌فرض بسته است. در ساخت متصل فقط درخواست‌های HTTPS حساب و تنظیمات به مقصد مشخص Supabase مجازند. ورود اختیاری GitHub در مرورگر سیستم انجام می‌شود. رابط به Node یا shell دسترسی مستقیم ندارد. دستورات، hookها، تنظیمات اجرایی و وابستگی‌های پروژهٔ انتخابی اجرا نمی‌شوند.
 - دسترسی خواندن و نوشتن محدود به فایل‌های جدید و موجود UTF-8 با هر پسوند یا بدون پسوند در فهرست پروژه است. مسیرهای مخفی، خروجی‌های شناخته‌شده، node_modules، فایل باینری، symlink و فایل چندپیوندی پذیرفته نمی‌شوند. متادیتای Git فقط به درخواست صریح خوانده می‌شود. در لینوکس دایرکتوری‌ها با descriptor و O_NOFOLLOW باز می‌شوند. در سیستم‌های دیگر بررسی lstat و realpath جایگزین می‌شود و این مسیرها در این تحویل آزمایش نشده‌اند.
 - ذخیره از فایل موقت هم‌پوشه، sync، بررسی مجدد محتوای قبلی و rename استفاده می‌کند. تغییر بیرونی فایل باز هنگام بازگشت به پنجره، به‌طور دوره‌ای و هنگام ذخیره بررسی می‌شود. Compare امکان بررسی تفاوت و بارگذاری مجدد با تصمیم کاربر را می‌دهد. قفل انحصاری در برابر پردازه‌های خارجی وجود ندارد. بین آخرین بررسی و rename یک بازهٔ رقابت کوچک باقی می‌ماند. مجوزهای معمول فایل حفظ می‌شوند ولی ACL و متادیتای خاص تضمین نمی‌شوند.
 - چیدمان و تم در localStorage برنامه ذخیره می‌شوند. فایل‌های ذخیره‌نشده در حافظه‌اند. خروج عادی و تعویض پروژه با تغییر ذخیره‌نشده هشدار دارند. بازیابی خودکار متن فقط برای کپی‌های وب با انتخاب صریح کاربر فعال است.

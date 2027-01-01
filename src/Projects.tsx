@@ -19,7 +19,8 @@ import { importCopies } from '../core/portable'
 import { BrowserOpen, importZip } from './Portable'
 import { Library, ProjectActions } from './Library'
 import { listCopies, loadCopy, type Summary, type LocalProject } from './drafts'
-import { platform, preference } from './platform'
+import { platform } from './platform'
+import { useAccount, AccountButton, AccountDialog } from './Account'
 import { Dialog, Logo, Glyph } from './Chrome'
 import { smallScreen, usePhoneViewport } from './touch'
 
@@ -382,8 +383,11 @@ export function StudioFolder() {
 }
 
 export function Projects({ load }: { load: Load }) {
-  const [dark, setDark] = useState(() => preference('theme') !== 'light')
-  const [dialog, setDialog] = useState<'' | 'project' | 'file' | 'open'>('')
+  const {
+    current: { dark, reduced },
+    change: adjust,
+  } = useAccount()
+  const [dialog, setDialog] = useState<'' | 'project' | 'file' | 'open' | 'account'>('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recent, setRecent] = useState<Summary[]>([])
@@ -453,7 +457,7 @@ export function Projects({ load }: { load: Load }) {
         (phone ? 'phone ' : '') +
         (dark ? 'dark' : 'light') +
         (desktop ? ' native' : '') +
-        (preference('motion') === 'reduced' ? ' reduced' : '')
+        (reduced ? ' reduced' : '')
       }
     >
       <header className="project-bar" inert={busy}>
@@ -462,15 +466,8 @@ export function Projects({ load }: { load: Load }) {
         <i />
         <span>Projects</span>
         <div className="spacer" />
-        <button
-          title="Toggle theme"
-          onClick={() => {
-            setDark(!dark)
-            try {
-              localStorage.setItem('theme', dark ? 'light' : 'dark')
-            } catch {}
-          }}
-        >
+        <AccountButton show={() => setDialog('account')} />
+        <button title="Toggle theme" onClick={() => adjust({ dark: !dark })}>
           {dark ? <Sun /> : <Moon />}
         </button>
       </header>
@@ -581,6 +578,7 @@ export function Projects({ load }: { load: Load }) {
           }}
         />
       )}
+      {dialog === 'account' && <AccountDialog close={close} />}
       {dialog === 'open' && (
         <BrowserOpen
           activeKey=""

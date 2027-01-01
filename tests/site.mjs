@@ -1,3 +1,4 @@
+import { profiles } from './profiles.mjs'
 import { libraryChecks } from './library.mjs'
 import { freshProject, webFolder } from './creation.mjs'
 import { importFixture } from './import-fixture.mjs'
@@ -193,6 +194,7 @@ try {
   await freshProject(browser, origin, watch)
   await webFolder(browser, origin, watch)
   await libraryChecks(browser, origin, watch)
+  await profiles(browser, origin, watch)
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

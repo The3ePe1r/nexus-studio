@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, session, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fileParts, projectName } from '../core/creation'
+import { isAccountRequest, providerUrl } from '../core/service'
 import { branch } from './git'
 import { ProjectRoot } from './project'
 const url = pathToFileURL(join(__dirname, 'index.html')).href
@@ -37,7 +38,13 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false))
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
-    (_, cb) => cb({ cancel: true }),
+    (request, cb) =>
+      cb({
+        cancel:
+          request.webContentsId !== w.webContents.id ||
+          request.resourceType !== 'xhr' ||
+          !isAccountRequest(request.url),
+      }),
   )
   const check = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, k?: string) => {
     if (
@@ -48,6 +55,10 @@ app.whenReady().then(async () => {
     )
       throw new Error('Invalid project session')
   }
+  ipcMain.handle('github-auth', (e, challenge: string) => {
+    check(e)
+    return shell.openExternal(providerUrl(challenge))
+  })
   async function choose(name?: string, first?: string) {
     const result = await dialog.showOpenDialog(w, {
       properties: ['openDirectory', 'createDirectory'],

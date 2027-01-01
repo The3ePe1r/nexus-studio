@@ -290,7 +290,7 @@
   scroll-padding-bottom: 12px;
 }
 .phone .editor-host .cm-editor {
-  font-size: 14px;
+  font-size: var(--editor-size, 14px);
   letter-spacing: -0.18px;
 }
 .phone .editor-host .cm-content {
@@ -682,7 +682,7 @@
 @supports (-webkit-touch-callout: none) {
   .phone .pane.focus .cm-content,
   .phone .pane.focus .cm-gutters {
-    font-size: 16px;
+    font-size: max(16px, var(--editor-size, 16px));
   }
 }
 .phone .side-shade {
@@ -759,7 +759,7 @@
     font-size: 13px;
   }
   .phone .editor-host .cm-editor {
-    font-size: 15px;
+    font-size: var(--editor-size, 15px);
   }
 }
 @media (min-width: 760px) and (max-width: 900px) {

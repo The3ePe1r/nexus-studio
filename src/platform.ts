@@ -14,6 +14,7 @@ import {
 declare global {
   interface Window {
     studio?: {
+      github?(challenge: string): Promise<void>
       open(): Promise<Project | null>
       createProject(name: string, first: string): Promise<Project | null>
       createFile(id: string, path: string): Promise<void>
