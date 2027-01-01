@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FilePlus2,
   Plus,
@@ -7,10 +7,8 @@ import {
   Files,
   Sun,
   Moon,
-  HardDrive,
   Folder,
   ChevronRight,
-  ArrowUpRight,
   Check,
   CloudOff,
   Laptop,
@@ -19,7 +17,8 @@ import { projectName, checkNew } from '../core/creation'
 import type { Sources } from '../core/model'
 import { importCopies } from '../core/portable'
 import { BrowserOpen, importZip } from './Portable'
-import { listCopies, loadCopy, type LocalProject } from './drafts'
+import { Library, ProjectActions } from './Library'
+import { listCopies, loadCopy, type Summary, type LocalProject } from './drafts'
 import { platform, preference } from './platform'
 import { Dialog, Logo, Glyph } from './Chrome'
 import { smallScreen, usePhoneViewport } from './touch'
@@ -29,6 +28,84 @@ const message = (err: unknown) =>
     ? err.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
     : String(err)
 type Load = (project: LocalProject) => void
+// Keep the input editable for arbitrary names, including extensionless files.
+function PathField({
+  label,
+  value,
+  change,
+  files,
+  required = true,
+}: {
+  label: string
+  value: string
+  change: (text: string) => void
+  files?: Sources
+  required?: boolean
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const suffixes = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const path of Object.keys(files ?? {})) {
+      const ext = path.match(/\.[a-z0-9]{1,6}$/i)?.[0].toLowerCase()
+      if (ext) counts.set(ext, (counts.get(ext) ?? 0) + 1)
+    }
+    const ranked = Array.from(counts.keys()).sort((a, b) => counts.get(b)! - counts.get(a)!)
+    return [
+      ...new Set([...ranked.slice(0, 4), '.ts', '.tsx', '.js', '.py', '.html', '.css', '.json', '.md']),
+    ].slice(0, 10)
+  }, [files])
+  const cut = value.lastIndexOf('/') + 1
+  const name = value.slice(cut)
+  const ext = name.match(/\.[a-z0-9]*$/i)?.[0] ?? ''
+  function choose(suffix: string) {
+    const base = name.slice(0, name.length - ext.length)
+    const next = value.slice(0, cut) + (base || 'untitled') + suffix
+    change(next)
+    input.current?.focus()
+    requestAnimationFrame(() => {
+      const el = input.current
+      if (el?.value === next)
+        el.setSelectionRange(base ? next.length : cut, base ? next.length : cut + 8)
+    })
+  }
+  return (
+    <>
+      <label>
+        {label}
+        {!required && <small>Optional</small>}
+        <input
+          ref={input}
+          autoFocus={required}
+          aria-label={label}
+          placeholder="src/main.ts"
+          value={value}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      <div
+        className="suffixes"
+        role="group"
+        aria-label="File extensions"
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {suffixes.map((suffix) => (
+          <button
+            key={suffix}
+            type="button"
+            aria-pressed={ext.toLowerCase() === suffix}
+            onClick={() => choose(suffix)}
+          >
+            {suffix}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
 export function NewProject({
   close,
   load,
@@ -85,20 +162,15 @@ export function NewProject({
     }
   }
   const field = (
-    <label>
-      First file{!fileFirst && <small>Optional</small>}
-      <input
-        autoFocus={fileFirst}
-        aria-label="First file"
-        placeholder="src/main.ts"
-        value={first}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        onChange={(e) => setFirst(e.target.value)}
-      />
-    </label>
+    <PathField
+      label="First file"
+      required={fileFirst}
+      value={first}
+      change={(text) => {
+        setFirst(text)
+        setError('')
+      }}
+    />
   )
   return (
     <Dialog
@@ -221,23 +293,15 @@ export function NewFile({
           <Glyph path={file} />
           <span>{file || '…'}</span>
         </div>
-        <label>
-          File path
-          <input
-            autoFocus
-            aria-label="File path"
-            placeholder="src/utils/format.ts"
-            value={path}
-            onChange={(e) => {
-              setPath(e.target.value)
-              setError('')
-            }}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            autoComplete="off"
-          />
-        </label>
+        <PathField
+          label="File path"
+          files={files}
+          value={path}
+          change={(text) => {
+            setPath(text)
+            setError('')
+          }}
+        />
         <p className="note">
           Use / to create subfolders.{' '}
           {copies ? 'This changes the browser copy.' : 'The new file will be created on disk.'}
@@ -322,23 +386,31 @@ export function Projects({ load }: { load: Load }) {
   const [dialog, setDialog] = useState<'' | 'project' | 'file' | 'open'>('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [recent, setRecent] = useState<Awaited<ReturnType<typeof listCopies>>>([])
+  const [recent, setRecent] = useState<Summary[]>([])
+  const [selected, select] = useState<Summary | null>(null)
   const [phone, setPhone] = useState(() => matchMedia(smallScreen).matches)
   const zip = useRef<HTMLInputElement>(null),
     files = useRef<HTMLInputElement>(null)
   const desktop = !!window.studio
   usePhoneViewport(phone)
-  useEffect(() => {
+  function refresh() {
     if (!desktop)
       listCopies()
         .then(setRecent)
         .catch(() => setError('Browser storage is disabled. You can still work in a temporary project.'))
+  }
+  useEffect(() => {
+    refresh()
+    window.addEventListener('focus', refresh)
     const media = matchMedia(smallScreen)
     function change() {
       setPhone(media.matches)
     }
     media.addEventListener('change', change)
-    return () => media.removeEventListener('change', change)
+    return () => {
+      media.removeEventListener('change', change)
+      window.removeEventListener('focus', refresh)
+    }
   }, [desktop])
   const close = () => setDialog('')
   async function start(p: Promise<LocalProject | null>) {
@@ -360,11 +432,7 @@ export function Projects({ load }: { load: Load }) {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (busy) return
-      if (e.key === 'Escape') {
-        close()
-        return
-      }
+      if (busy || selected) return
       if (dialog || !(e.ctrlKey || e.metaKey)) return
       if (e.key.toLowerCase() === 'n') {
         e.preventDefault()
@@ -388,7 +456,7 @@ export function Projects({ load }: { load: Load }) {
         (preference('motion') === 'reduced' ? ' reduced' : '')
       }
     >
-      <header className="project-bar">
+      <header className="project-bar" inert={busy}>
         <Logo />
         <strong>Nexus Studio</strong>
         <i />
@@ -406,8 +474,8 @@ export function Projects({ load }: { load: Load }) {
           {dark ? <Sun /> : <Moon />}
         </button>
       </header>
-      <main className="project-scroll" inert={!!dialog || busy}>
-        <div className="start-body">
+      <main className="project-scroll" inert={busy}>
+        <div className={recent.length ? 'start-body has-projects' : 'start-body'}>
           <div className="launch-map">
             <svg
               className="start-links"
@@ -493,28 +561,7 @@ export function Projects({ load }: { load: Load }) {
             </p>
           )}
           {!!recent.length && (
-            <section className="local-recent">
-              <header>
-                <HardDrive size={17} />
-                On this device
-                <div className="spacer" />
-                <button onClick={open}>
-                  Manage
-                  <ArrowUpRight size={15} />
-                </button>
-              </header>
-              {recent.map((item) => (
-                <button key={item.key} className="recent-item" onClick={() => start(loadCopy(item.key))}>
-                  <Folder size={19} />
-                  <strong>{item.name}</strong>
-                  <span>
-                    {item.count} {item.count === 1 ? 'file' : 'files'}
-                  </span>
-                  <small>{new Date(item.at).toLocaleDateString()}</small>
-                  <ChevronRight size={16} />
-                </button>
-              ))}
-            </section>
+            <Library items={recent} open={(item) => start(loadCopy(item.key))} manage={select} />
           )}
         </div>
       </main>
@@ -525,6 +572,15 @@ export function Projects({ load }: { load: Load }) {
         <Check size={14} />
         No account required
       </footer>
+      {selected && (
+        <ProjectActions
+          item={selected}
+          close={() => {
+            select(null)
+            refresh()
+          }}
+        />
+      )}
       {dialog === 'open' && (
         <BrowserOpen
           activeKey=""

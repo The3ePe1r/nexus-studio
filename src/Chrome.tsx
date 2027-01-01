@@ -124,8 +124,33 @@ export function Dialog({
   wide?: boolean
   close: () => void
 }) {
+  const overlay = useRef<HTMLDivElement>(null)
+  // Async validation can disable the focused button, leaving focus on the body.
+  useLayoutEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
+        e.preventDefault()
+        close()
+      }
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [close])
+  useLayoutEffect(() => {
+    const root = overlay.current!
+    const siblings = Array.from(root.parentElement!.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== root && !el.inert,
+    )
+    for (const el of siblings) el.inert = true
+    if (!root.contains(document.activeElement))
+      root.querySelector('button')?.focus({ preventScroll: true })
+    return () => {
+      for (const el of siblings) el.inert = false
+    }
+  }, [])
   return (
     <div
+      ref={overlay}
       className="overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
@@ -139,7 +164,9 @@ export function Dialog({
         onKeyDown={(e) => {
           if (e.key === 'Tab') {
             const list = Array.from(
-              e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input,select'),
+              e.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not(:disabled),input:not([type=hidden]):not(:disabled),select:not(:disabled)',
+              ),
             )
             if (e.target === list.at(-1) && !e.shiftKey) {
               list[0].focus()

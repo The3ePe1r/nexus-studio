@@ -2,6 +2,7 @@ import { useMemo, useState, useLayoutEffect, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   FolderOpen,
+  Download,
   FolderPlus,
   FilePlus2,
   House,
@@ -73,16 +74,18 @@ import { PhoneHeader, FileTabs, OpenViews, Keys, Dock, PhoneStatus } from './Mob
 import './phone.css'
 import './projects.css'
 import { Projects, NewFile, NewProject } from './Projects'
-import { BrowserOpen, downloadCopies, FileManager } from './Portable'
+import { Recovery } from './Library'
+import { BrowserOpen, downloadCopies, downloadFile, FileManager } from './Portable'
 import { readModes, detect } from '../core/syntax'
 import { SyntaxPicker } from './SyntaxPicker'
-import { restoreSession, useDraft, type LocalProject as Project } from './drafts'
+import { restoreSession, duplicateCopy, useDraft, type LocalProject as Project } from './drafts'
 import { editCopy } from '../core/copies'
 
 type Modal =
   | {
       type:
         | 'more'
+        | 'recover'
         | 'views'
         | 'spaces'
         | 'files'
@@ -226,9 +229,12 @@ function Studio({
   const changed = [...new Set([...Object.keys(files), ...Object.keys(saved)])].filter(
     (p) => files[p] !== saved[p],
   )
-  const atRisk =
-    (changed.length > 0 || (copies && rememberCopy && !project.revision && files === project.files)) &&
-    !draft.protected
+  const atRisk = copies && rememberCopy ? !draft.protected : changed.length > 0
+  const recover = () => setModal({ type: 'recover' })
+  const keep = () => {
+    setRememberCopy(true)
+    close()
+  }
   const marked = draft.protected ? [] : changed
   const paths = [...new Set(panes.map((p) => p.path))]
   const wireCount = new Set(
@@ -484,7 +490,7 @@ function Studio({
     const target = panes.find((p) => p.id === id)!
     if (
       !confirmed &&
-      !draft.protected &&
+      !(rememberCopy && !draft.error) &&
       changed.includes(target.path) &&
       panes.filter((p) => p.path === target.path).length === 1
     ) {
@@ -555,12 +561,12 @@ function Studio({
       return
     }
     try {
-      downloadCopies(files)
+      downloadCopies(files, project.name)
     } catch (e) {
       note(message(e))
       return
     }
-    if (copies) setSaved(files)
+    if (copies && !rememberCopy) setSaved(files)
     note('ZIP requested · Check your downloads. Originals are unchanged.')
   }
   function saveAll() {
@@ -599,9 +605,11 @@ function Studio({
       setUndo([...undo, changes])
       open(changes[0].path, 1)
       note(
-        compact
-          ? 'Applied to editor · ' + (copies ? 'Export ZIP to keep a copy' : 'Tap Save all to save')
-          : 'Applied to editor · Ctrl S to save',
+        copies
+          ? rememberCopy
+            ? 'Wiring applied to this project'
+            : 'Wiring applied · Keep on device or export ZIP'
+          : 'Applied to editor · ' + (compact ? 'Tap Save all to save' : 'Ctrl S to save'),
       )
     } catch (e) {
       note(message(e))
@@ -690,6 +698,11 @@ function Studio({
       document.querySelector<HTMLElement>('.dialog button')?.focus()
   }, [modal])
   const modalPath = modal && 'path' in modal ? (modal.path ?? '') : ''
+  const nextProject = modalPath === 'home' || modalPath === 'new' ? modalPath : 'open'
+  // A device save in progress is neither a conflict nor a request to discard.
+  useEffect(() => {
+    if (modal?.type === 'open' && draft.protected) void changeProject(nextProject)
+  }, [modal, draft.protected])
   const modalIndex = modal && 'index' in modal ? modal.index : undefined
   const toggleFocus = () => {
     if (current) {
@@ -697,6 +710,10 @@ function Studio({
       if (current.collapsed) open(current.path)
       setFocus(focus ? '' : current.id)
     }
+  }
+  function downloadCurrent() {
+    if (current) downloadFile(nameOf(current.path), files[current.path])
+    close()
   }
   const fileActions: [string, string, () => void][] = []
   if (current) {
@@ -737,7 +754,12 @@ function Studio({
     [copies ? 'Export ZIP' : 'Save all', 'Ctrl Shift S', () => saveAll()],
     ['Settings and shortcuts', '', () => setModal({ type: 'settings' })],
   ]
-  if (copies) commands.push(['Manage files', '', () => setModal({ type: 'files' })])
+  if (!window.studio && current) commands.push(['Download current file', '', downloadCurrent])
+  if (copies) {
+    commands.push(['Manage files', '', () => setModal({ type: 'files' })])
+    if (!rememberCopy) commands.push(['Keep on device', '', keep])
+    if (draft.error) commands.push(['Save as copy', '', recover])
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey,
@@ -751,8 +773,8 @@ function Studio({
           )
         )
           return
-        if (modal) close()
-        else if (compact && side) setSide(false)
+        if (modal) return
+        if (compact && side) setSide(false)
         else if (menu) setMenu('')
         else if (focus) setFocus('')
         else (document.activeElement as HTMLElement)?.blur()
@@ -1136,12 +1158,21 @@ function Studio({
           </button>
           <span className="spacer" />
           <HardDrive size={16} />
-          {draft.status || (copies ? 'Temporary' : 'Local folder')}
+          {draft.error ? (
+            <button className="error" onClick={recover}>
+              Draft failed
+            </button>
+          ) : copies && !rememberCopy ? (
+            <button onClick={keep}>Keep on device</button>
+          ) : (
+            draft.status || 'Local folder'
+          )}
         </div>
       ) : compact ? (
         <>
           <PhoneStatus
             draft={draft.status}
+            storage={draft.error ? recover : copies && !rememberCopy ? keep : undefined}
             current={current}
             syntax={current ? (modes[current.path] ?? detect(current.path, files[current.path])) : ''}
             line={activeCursor.line}
@@ -1200,8 +1231,13 @@ function Studio({
             <AlertTriangle size={13} />
             {graph.links.filter((l) => l.error === 'Circular dependency' && l.kind === 'import').length}
           </button>
+          {draft.error && (
+            <button className="error" onClick={recover}>
+              Save as copy
+            </button>
+          )}
           {copies && !rememberCopy && (
-            <button className="accent" onClick={() => setRememberCopy(true)}>
+            <button className="accent" onClick={keep}>
               Keep on device
             </button>
           )}
@@ -1322,15 +1358,21 @@ function Studio({
             </button>
           </div>
           {copies && !rememberCopy && (
-            <button
-              className="result accent"
-              onClick={() => {
-                setRememberCopy(true)
-                close()
-              }}
-            >
+            <button className="result accent" onClick={keep}>
               <HardDrive size={18} />
               Keep on device
+            </button>
+          )}
+          {draft.error && (
+            <button className="result error" onClick={recover}>
+              <AlertTriangle size={18} />
+              Save as copy
+            </button>
+          )}
+          {current && !window.studio && (
+            <button className="result" onClick={downloadCurrent}>
+              <Download size={18} />
+              Download current file
             </button>
           )}
           {fileActions.map(([label, , run]) => (
@@ -1500,17 +1542,34 @@ function Studio({
           }}
         />
       )}
-      {modal?.type === 'open' && (
+      {modal?.type === 'recover' && draft.error && (
+        <Recovery
+          name={project.name}
+          reason={draft.error}
+          close={close}
+          backup={emptyProject ? undefined : exportCopies}
+          save={async (name) => {
+            flushLayout()
+            const next = await duplicateCopy({ ...project, files }, name)
+            replace(next)
+          }}
+        />
+      )}
+      {modal?.type === 'open' && rememberCopy && !draft.error && (
+        <Dialog title="Saving project…" close={close}>
+          <p className="note">Waiting for local storage before switching projects.</p>
+        </Dialog>
+      )}
+      {modal?.type === 'open' && (!rememberCopy || !!draft.error) && (
         <Dialog title="Discard unsaved changes?" close={close}>
           <p className="note">Changes have not been saved. Opening another project may discard them.</p>
           <footer>
-            <button onClick={close}>Cancel</button>
-            <button
-              className="danger"
-              onClick={() =>
-                changeProject(modalPath === 'home' ? 'home' : modalPath === 'new' ? 'new' : 'open', true)
-              }
-            >
+            {draft.error ? (
+              <button onClick={recover}>Save as copy</button>
+            ) : (
+              <button onClick={close}>Cancel</button>
+            )}
+            <button className="danger" onClick={() => changeProject(nextProject, true)}>
               Discard and continue
             </button>
           </footer>

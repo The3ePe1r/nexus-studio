@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project, Sources } from '../core/model'
+import { projectName } from '../core/creation'
 
 export type LocalProject = Project & { remember?: boolean; revision?: number }
-type Summary = { key: string; name: string; at: number; count: number; revision: number }
+export type Summary = { key: string; name: string; at: number; count: number; revision: number }
 const resume = 'nexus.resume.v1'
 let connection: Promise<IDBDatabase> | undefined
 function database() {
@@ -12,8 +13,21 @@ function database() {
       req.result.createObjectStore('list', { keyPath: 'key' })
       req.result.createObjectStore('files', { keyPath: 'key' })
     }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+    req.onsuccess = () => {
+      const db = req.result
+      db.onversionchange = () => {
+        db.close()
+        connection = undefined
+      }
+      db.onclose = () => {
+        connection = undefined
+      }
+      resolve(db)
+    }
+    req.onerror = () => {
+      connection = undefined
+      reject(req.error)
+    }
   }))
 }
 function read<T>(req: IDBRequest) {
@@ -72,9 +86,35 @@ async function commit(key: string, revision: number, project?: LocalProject) {
     }
   })
 }
+// A stale project tile must not overwrite edits saved by a different tab.
+export async function readSummary(item: Summary) {
+  const latest = await loadCopy(item.key)
+  if (latest.revision !== item.revision) throw Error('Project changed in another tab. Reopen its menu.')
+  return latest
+}
+export async function renameCopy(item: Summary, name: string) {
+  const project = await readSummary(item)
+  await commit(item.key, item.revision, { ...project, name: projectName(name) })
+}
+const preferences = ['', '.explorer', '.modes']
+export async function duplicateCopy(project: LocalProject, name: string): Promise<LocalProject> {
+  const key = 'copy:' + crypto.randomUUID()
+  const next = { ...project, name: projectName(name), key, remember: true, revision: 1 }
+  await commit(key, 0, next)
+  // Preferences are optional. Storage for project content is committed first.
+  try {
+    for (const suffix of preferences) {
+      const raw = localStorage.getItem('nexus.v1.' + project.key + suffix)
+      if (raw) localStorage.setItem('nexus.v1.' + key + suffix, raw)
+    }
+  } catch {}
+  return next
+}
 export async function removeCopy(p: Summary) {
   await commit(p.key, p.revision)
-  for (const suffix of ['', '.explorer', '.modes']) localStorage.removeItem('nexus.v1.' + p.key + suffix)
+  try {
+    for (const suffix of preferences) localStorage.removeItem('nexus.v1.' + p.key + suffix)
+  } catch {}
 }
 export function useDraft(project: LocalProject, files: Sources) {
   const enabled = project.remember && !window.studio && project.key.startsWith('copy:')
@@ -91,7 +131,7 @@ export function useDraft(project: LocalProject, files: Sources) {
     } catch {
       /* Saved copies can also be reopened from the project dialog. */
     }
-  }, [project.key])
+  }, [project.key, enabled])
   useEffect(() => {
     if (!enabled || files === stored || error) return
     pending.current = files
@@ -126,7 +166,7 @@ export function useDraft(project: LocalProject, files: Sources) {
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', flush)
     }
-  }, [files, error])
+  }, [enabled, files, error])
   return {
     protected: !!enabled && stored === files,
     status: !enabled ? '' : error ? 'Draft failed' : stored === files ? 'On device' : 'Saving…',

@@ -58,7 +58,9 @@ try {
   await page.getByLabel('Project name', { exact: true }).fill('Fresh')
   await button('Create project').click()
   await page.locator('.empty button.primary').click()
-  await page.getByLabel('File path').fill('lib/main.py')
+  await page.getByLabel('File path').fill('lib/main.ts')
+  await button('.py').click()
+  assert.equal(await page.getByLabel('File path').inputValue(), 'lib/main.py')
   await button('Create file').click()
   const py = 'lib/main.py'
   await pane(py).locator('.cm-content').click()

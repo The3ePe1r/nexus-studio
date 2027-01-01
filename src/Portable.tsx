@@ -7,14 +7,25 @@ import type { Sources } from '../core/model'
 import { listCopies, loadCopy, removeCopy, type LocalProject } from './drafts'
 import { zipLimit } from '../core/zip'
 
-export function downloadCopies(files: Sources) {
+function download(blob: Blob, name: string) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(
-    new Blob([new Uint8Array(archiveCopies(files))], { type: 'application/zip' }),
-  )
-  link.download = 'Nexus-files.zip'
+  link.href = URL.createObjectURL(blob)
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+}
+export function downloadFile(name: string, text: string) {
+  download(new Blob([text], { type: 'text/plain;charset=utf-8' }), name)
+}
+export function downloadCopies(files: Sources, project: string) {
+  const name = project
+    .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
+    .trim()
+    .slice(0, 80)
+  download(
+    new Blob([new Uint8Array(archiveCopies(files))], { type: 'application/zip' }),
+    (name || 'Nexus-files') + '.zip',
+  )
 }
 export async function importZip(file: File) {
   if (file.size > zipLimit) throw Error('ZIP input is limited to 16 MiB.')

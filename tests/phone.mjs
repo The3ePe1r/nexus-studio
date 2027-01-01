@@ -172,6 +172,15 @@ export async function phoneChecks(browser, origin, watch) {
     await onDevice()
     await write(second, 'export const stale = 20')
     await second.getByText('Draft failed', { exact: true }).waitFor()
+    await second.getByText('Draft failed', { exact: true }).tap()
+    await second.getByRole('dialog').getByLabel('Project name').fill('Recovered')
+    await second.getByRole('dialog').getByRole('button', { name: 'Save as copy' }).tap()
+    await second.locator('.project-id strong').getByText('Recovered').waitFor()
+    await second.reload()
+    assert.equal(
+      (await second.locator('.pane.focus .cm-content').innerText()).trim(),
+      'export const stale = 20',
+    )
     await second.close()
     await p.reload()
     await edit.waitFor()
@@ -183,6 +192,8 @@ export async function phoneChecks(browser, origin, watch) {
     await btn('Create project').tap()
     await p.locator('.project-id strong').getByText('Blank').waitFor()
     await open()
+    await btn('Remove Recovered').tap()
+    await btn('Remove').tap()
     await btn('Remove Demo').tap()
     await btn('Remove').tap()
     await btn('Remove Flight').tap()
@@ -192,7 +203,9 @@ export async function phoneChecks(browser, origin, watch) {
     await p.locator('.launch-map').waitFor()
     await open()
     assert.equal(await p.locator('.saved-project').count(), 0)
-    console.log('✓ Cross-tab conflict, new project, removal and temporary copy privacy')
+    console.log(
+      '✓ Cross-tab recovery into a separate copy, new project, removal and temporary copy privacy',
+    )
   } catch (e) {
     console.error('Phone state:', (await p.locator('body').innerText()).slice(-470))
     await p.screenshot({ path: '.local/mobile-failure.png' })

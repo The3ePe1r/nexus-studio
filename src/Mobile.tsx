@@ -237,6 +237,7 @@ export function Keys({ press, more }: { press: (key: string) => void; more: () =
 }
 export function PhoneStatus({
   draft,
+  storage,
   current,
   syntax,
   line,
@@ -251,6 +252,7 @@ export function PhoneStatus({
   working,
 }: {
   draft: string
+  storage?: () => void
   current?: Pane
   syntax: string
   line: number
@@ -271,7 +273,13 @@ export function PhoneStatus({
           {syntax}
         </button>
       )}
-      {current && <span>{draft || 'Ln ' + line + ', Col ' + col}</span>}
+      {storage ? (
+        <button className={'storage-status ' + (draft ? 'error' : 'accent')} onClick={storage}>
+          {draft || 'Keep on device'}
+        </button>
+      ) : (
+        current && <span>{draft || 'Ln ' + line + ', Col ' + col}</span>
+      )}
       {issues > 0 && (
         <button className="error" onClick={diagnostics}>
           {issues} issues

@@ -181,7 +181,10 @@ export function useLanguage(files: Sources) {
       n = 0,
       ticket = 0,
       alive = true
-    const queue = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>()
+    const queue = new Map<
+      number,
+      { resolve: (r: any) => void; reject: (e: Error) => void; completion: boolean }
+    >()
     worker.onmessage = ({ data: { id, error, result } }) => {
       const cb = queue.get(id)
       queue.delete(id)
@@ -197,7 +200,9 @@ export function useLanguage(files: Sources) {
     function ask<T>(request: Request) {
       return new Promise<T>((resolve, reject) => {
         const id = ++n
-        queue.set(id, { resolve, reject })
+        // Completion results belong to the old editor snapshot and can be dropped
+        // on a file-list change. Navigation and wiring still reject stale requests.
+        queue.set(id, { resolve, reject, completion: request.type === 'complete' })
         worker.postMessage({ id, request })
       })
     }
@@ -234,7 +239,10 @@ export function useLanguage(files: Sources) {
       alive = false
       rpc.current = null
       worker.terminate()
-      for (const q of queue.values()) q.reject(Error('Project file list changed'))
+      for (const q of queue.values()) {
+        if (q.completion) q.resolve([])
+        else q.reject(Error('Project file list changed'))
+      }
       queue.clear()
     }
   }, [Object.keys(files).join('\n')])
