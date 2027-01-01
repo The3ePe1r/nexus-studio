@@ -1,3 +1,5 @@
+import { freshProject, webFolder } from './creation.mjs'
+import { importFixture } from './import-fixture.mjs'
 import { phoneChecks } from './phone.mjs'
 import { chromium, devices } from 'playwright'
 import { once } from 'node:events'
@@ -47,6 +49,7 @@ try {
     const response = await fetch(new URL(compact, origin))
     assert.ok(response.ok)
     const zip = unzipSync(new Uint8Array(await response.arrayBuffer()))
+    assert.ok(!Object.keys(zip).some((name) => name.includes('/example/')))
     assert.equal(strFromU8(zip['Nexus-Studio/LICENSE']), await readFile('LICENSE', 'utf8'))
   }
   await page.evaluate(() => document.fonts.ready)
@@ -103,6 +106,7 @@ try {
     links.length,
   )
   await page.goto(origin + '/ide/')
+  await importFixture(page)
   await page.locator('.wire-label').nth(1).waitFor()
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
@@ -128,7 +132,7 @@ try {
   ])
   const language = page.getByTitle('Change language mode (Ctrl Shift M)')
   await page.locator('[data-pane="hello.py"] .cm-content span').first().waitFor()
-  assert.equal(await language.innerText(), 'Python')
+  assert.equal((await language.innerText()).split('\n').at(-1), 'Python')
   await page.getByRole('button', { name: 'Outline', exact: true }).click()
   await page.locator('.panel button').filter({ hasText: 'greet' }).last().click()
   await page.keyboard.press('Control+Shift+m')
@@ -137,10 +141,10 @@ try {
   await page.waitForFunction(() => document.querySelector('.status')?.innerText.includes('Rust'))
   await language.click()
   await page.getByText('Detect automatically', { exact: true }).click()
-  assert.equal(await language.innerText(), 'Python')
+  assert.equal((await language.innerText()).split('\n').at(-1), 'Python')
   assert.match(await page.locator('.cm-content').innerText(), /def greet/)
   await page.locator('.file-row[aria-label="other.foo"]').click()
-  assert.equal(await language.innerText(), 'Plain text')
+  assert.equal((await language.innerText()).split('\n').at(-1), 'Plain text')
   console.log('✓ Python highlighting and outline, keyboard language switch, plain text fallback')
   const phone = await browser.newPage({ ...devices['Pixel 5'], deviceScaleFactor: 1 })
   watch(phone)
@@ -152,6 +156,7 @@ try {
   await phone.locator('#menu').tap()
   assert.equal(await phone.locator('#get').getAttribute('href'), './ide/')
   await phone.locator('#get').tap()
+  await importFixture(phone)
   await phone.locator('.pane.focus .cm-content').waitFor()
   await phone.locator('.pane.focus .symbol-button').waitFor()
   await phone.waitForTimeout(450)
@@ -184,6 +189,8 @@ try {
   assert.equal(strFromU8(archive['app.ts']), 'export const version = 2')
   console.log('✓ Mobile touch, focus/canvas, Trace, Explorer, import, edit and local ZIP export')
   await phoneChecks(browser, origin, watch)
+  await freshProject(browser, origin, watch)
+  await webFolder(browser, origin, watch)
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

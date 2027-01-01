@@ -1,3 +1,4 @@
+import { fileParts, projectName } from '../core/creation'
 import { useEffect, useRef, useState } from 'react'
 import {
   isScript,
@@ -13,7 +14,9 @@ import {
 declare global {
   interface Window {
     studio?: {
-      open(sample: boolean): Promise<Project | null>
+      open(): Promise<Project | null>
+      createProject(name: string, first: string): Promise<Project | null>
+      createFile(id: string, path: string): Promise<void>
       branch?(id: string): Promise<string | null>
       read(id: string, path: string): Promise<string>
       save(id: string, path: string, before: string, after: string): Promise<void>
@@ -25,31 +28,38 @@ declare global {
     values(): AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle>
   }
 }
-const example = import.meta.glob<string>(
-  ['../example/**/*.{tsx,ts,css,json,md}', '!../example/node_modules/**'],
-  { query: '?raw', import: 'default', eager: true },
-)
 let handles = new Map<string, FileSystemFileHandle>()
-const sampleKey = 'orbit.web.v1'
-const initial = Object.fromEntries(
-  Object.entries(example).map(([k, v]) => [k.substring('../example/'.length), v]),
-)
+let directory: FileSystemDirectoryHandle | undefined
+let sessionKey = ''
+function requireFolder(key: string) {
+  if (!directory || key !== sessionKey) throw Error('Project is no longer open.')
+  return directory
+}
+async function absent(check: Promise<unknown>) {
+  try {
+    await check
+  } catch (e) {
+    if ((e as Error).name === 'NotFoundError') return
+    throw e
+  }
+  throw Error('A file or folder with that name already exists.')
+}
+async function makeFile(dir: FileSystemDirectoryHandle, path: string) {
+  const parts = fileParts(path)
+  const leaf = parts.pop()!
+  for (const name of parts) dir = await dir.getDirectoryHandle(name, { create: true })
+  await absent(dir.getFileHandle(leaf))
+  // getFileHandle(create) never truncates. Avoid opening a writer during creation.
+  const file = await dir.getFileHandle(leaf, { create: true })
+  if ((await file.getFile()).size !== 0) throw Error('File changed during creation. Reopen this folder.')
+  return file
+}
 export function preference(key: string) {
   try {
     return localStorage.getItem(key)
   } catch {
     return null
   }
-}
-const sampleFiles = (): Sources => {
-  try {
-    const data = JSON.parse(preference(sampleKey) ?? 'null')
-    if (data && Object.keys(initial).every((key) => typeof data[key] === 'string'))
-      return Object.fromEntries(Object.keys(initial).map((key) => [key, data[key]]))
-  } catch {
-    /* Corrupt or blocked storage must not prevent opening the editor. */
-  }
-  return initial
 }
 const fileText = async (h: FileSystemFileHandle) => {
   const f = await h.getFile()
@@ -59,9 +69,29 @@ const fileText = async (h: FileSystemFileHandle) => {
   return s
 }
 const web: NonNullable<Window['studio']> = {
-  async open(sample) {
-    if (sample)
-      return { files: sampleFiles(), key: sampleKey, name: 'orbit-web', sample: true, skipped: 0 }
+  async createProject(name, first) {
+    projectName(name)
+    if (first) fileParts(first)
+    if (!window.showDirectoryPicker) throw Error('Folder access unavailable.')
+    const parent = await window.showDirectoryPicker()
+    await absent(parent.getDirectoryHandle(name))
+    const dir = await parent.getDirectoryHandle(name, { create: true })
+    for await (const _ of dir.values()) throw Error('This folder is no longer empty.')
+    const next = new Map<string, FileSystemFileHandle>()
+    if (first) next.set(first, await makeFile(dir, first))
+    directory = dir
+    handles = next
+    sessionKey = 'web:' + dir.name + ':' + first
+    return { key: sessionKey, name: dir.name, skipped: 0, files: first ? { [first]: '' } : {} }
+  },
+  async createFile(id, path) {
+    const dir = requireFolder(id)
+    if (handles.size >= limits.files) throw Error('File limit reached.')
+    const file = await makeFile(dir, path)
+    requireFolder(id)
+    handles.set(path, file)
+  },
+  async open() {
     if (!window.showDirectoryPicker)
       throw Error(
         'To open folders, use the Nexus Studio desktop app or a Chromium browser with local file access.',
@@ -97,28 +127,26 @@ const web: NonNullable<Window['studio']> = {
       }
     }
     await walk(dir)
-    if (!next.size) throw Error('No supported text files in this folder.')
+    directory = dir
+    sessionKey = 'web:' + dir.name + ':' + Object.keys(files).sort().join(',')
     handles = next
     return {
       files,
-      key: 'web:' + dir.name + ':' + Object.keys(files).sort().join(','),
+      key: sessionKey,
       name: dir.name,
-      sample: false,
       skipped,
     }
   },
   async read(id, path) {
-    return id === sampleKey ? sampleFiles()[path] : fileText(handles.get(path)!)
+    requireFolder(id)
+    return fileText(handles.get(path)!)
   },
   async save(id, path, before, after) {
     if (!validText(after)) throw Error('Unsupported file content')
     if (new TextEncoder().encode(after).length > limits.file) throw Error('Size limit exceeded')
     if ((await web.read(id, path)) !== before)
       throw Error('External change. Compare with disk before saving.')
-    if (id === sampleKey) {
-      localStorage.setItem(sampleKey, JSON.stringify({ ...sampleFiles(), [path]: after }))
-      return
-    }
+    requireFolder(id)
     const out = await handles.get(path)!.createWritable()
     try {
       await out.write(after)

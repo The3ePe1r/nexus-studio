@@ -7,7 +7,7 @@ const { version, main, description, license, homepage } = require('../package.js
 const app = 'release/native-app'
 await rm(app, { recursive: true, force: true })
 await mkdir(app, { recursive: true })
-for (const file of ['dist', 'example', 'README.md', 'LICENSE']) {
+for (const file of ['dist', 'README.md', 'LICENSE']) {
   await cp(file, path.join(app, file), {
     recursive: true,
     filter: (source) =>

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session, Menu } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { mkdir, cp, access } from 'node:fs/promises'
+import { fileParts, projectName } from '../core/creation'
 import { branch } from './git'
 import { ProjectRoot } from './project'
 const url = pathToFileURL(join(__dirname, 'index.html')).href
@@ -48,48 +48,36 @@ app.whenReady().then(async () => {
     )
       throw new Error('Invalid project session')
   }
-  ipcMain.handle('open', async (e, sample: boolean) => {
-    check(e)
-    let folder: string
-    if (sample === true) {
-      folder = join(app.getPath('userData'), 'samples', 'orbit-web')
-      await mkdir(join(app.getPath('userData'), 'samples'), { recursive: true })
-      const created = await mkdir(folder).then(
-        () => true,
-        (err) => {
-          if (err.code === 'EEXIST') return false
-          throw err
-        },
-      )
-      if (created) {
-        const bundled = join(process.resourcesPath, 'example')
-        const source =
-          app.isPackaged &&
-          (await access(bundled).then(
-            () => true,
-            () => false,
-          ))
-            ? bundled
-            : join(app.getAppPath(), 'example')
-        await cp(source, folder, {
-          recursive: true,
-          filter: (f) => !f.split(/[\\/]/).includes('node_modules'),
-        })
-      }
-    } else {
-      const result = await dialog.showOpenDialog(w, {
-        properties: ['openDirectory'],
-        title: 'Open project',
-      })
-      if (result.canceled) return null
-      folder = result.filePaths[0]
-    }
-    const next = await ProjectRoot.select(folder)
-    const data = await next.scan(sample)
+  async function choose(name?: string, first?: string) {
+    const result = await dialog.showOpenDialog(w, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: name ? 'Choose a parent folder for ' + name : 'Open project',
+      buttonLabel: name ? 'Create here' : 'Open project',
+    })
+    if (result.canceled) return null
+    const folder = result.filePaths[0]
+    const next = name ? await ProjectRoot.createProject(folder, name) : await ProjectRoot.select(folder)
+    if (first) await next.createFile(first)
+    const data = await next.scan()
     root = next
     key = data.key
     dirty = false
     return data
+  }
+  ipcMain.handle('open', (e) => {
+    check(e)
+    return choose()
+  })
+  ipcMain.handle('create-project', (e, name, first) => {
+    check(e)
+    projectName(name)
+    if (first) fileParts(first)
+    return choose(name, first)
+  })
+  ipcMain.handle('create-file', (e, id, path) => {
+    check(e, id)
+    if (typeof id !== 'string' || !root) throw Error('No project selected.')
+    return root.createFile(path)
   })
   ipcMain.handle('branch', async (e, id) => {
     check(e, id)

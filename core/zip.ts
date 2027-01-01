@@ -126,7 +126,6 @@ export function readZip(bytes: Uint8Array, name: string): Project {
     files,
     skipped,
     key: 'copy:' + crypto.randomUUID(),
-    sample: false,
     name: name.replace(/\.zip$/i, '') || 'Imported ZIP',
   }
 }

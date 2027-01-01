@@ -78,3 +78,45 @@ test('Git metadata is read only, explicit and cannot follow a worktree pointer o
   await symlink('../metadata', dir, 'dir')
   await assert.rejects(branch(repo))
 })
+test('new projects and nested files use exclusive creation with no traversal or symlink escape', async (t) => {
+  const base = await mkdtemp('./.test-')
+  t.after(() => rm(base, { recursive: true, force: true }))
+  const root = await ProjectRoot.createProject(base, 'First project')
+  assert.deepEqual((await root.scan()).files, {})
+  for (const path of ['../other', 'A/B', 'node_modules', '.git', '..', 'CON'])
+    await assert.rejects(ProjectRoot.createProject(base, path))
+  await assert.rejects(ProjectRoot.createProject(base, 'First project'), { code: 'EEXIST' })
+  for (const path of [
+    '/path.js',
+    '../out.ts',
+    '..\\out.ts',
+    'a/../../escape.ts',
+    'a/.git/hidden',
+    'aux.txt',
+    'src/credentials.json',
+    'bad//bad.js',
+    'src/.env',
+    'node_modules/lib.js',
+    'file:stream',
+    'dist/1',
+    '__proto__',
+  ])
+    await assert.rejects(root.createFile(path))
+  const path = 'src/صفحه.ts'
+  await root.createFile(path)
+  assert.equal(await root.read(path), '')
+  await root.save(path, '', 'const answer = 42')
+  await assert.rejects(root.createFile(path))
+  const fresh = await ProjectRoot.select(root.root)
+  await assert.rejects(fresh.createFile(path), { code: 'EEXIST' })
+  assert.equal((await fresh.scan()).files[path], 'const answer = 42')
+  const attempts = await Promise.allSettled([
+    root.createFile('nested/main.py'),
+    root.createFile('nested/main.py'),
+  ])
+  assert.equal(attempts.filter((x) => x.status === 'fulfilled').length, 1)
+  await mkdir(join(base, 'other'))
+  await symlink('../../other', join(root.root, 'src', 'foreign'), 'dir')
+  await assert.rejects(root.createFile('src/foreign/escaped.txt'))
+  await assert.rejects(stat(join(base, 'other', 'escaped.txt')), { code: 'ENOENT' })
+})

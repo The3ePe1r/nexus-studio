@@ -57,7 +57,10 @@ import { Editor, type EditorHandle, type ViewCache } from './Editor'
 import { detect } from '../core/syntax'
 import { Panel } from './Panels'
 import { Glyph } from './Chrome'
+import { StudioFolder } from './Projects'
 type Props = {
+  add: () => void
+  browse: () => void
   compact: boolean
   modes: Record<string, string>
   cache: ViewCache
@@ -322,7 +325,7 @@ function Surface({
   )
 }
 export function Canvas(props: Props) {
-  const { board, update, graph, focus, activate } = props
+  const { files, board, update, graph, focus, activate } = props
   const { panes, zoom: z, center, active } = board
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight - 127 })
@@ -362,12 +365,23 @@ export function Canvas(props: Props) {
     area.style.backgroundSize = spacing + 'px ' + spacing + 'px'
     area.style.backgroundPosition = dx + canvas.offsetLeft + 'px ' + dy + 'px'
   })
-  const mode = level(z),
+  // At phone scale, keep the same world positions but replace tiny editor
+  // chrome with draggable file targets. A further zoom out groups by folder.
+  const cards = props.compact && z >= 0.205 && z < 0.62
+  const mode = cards ? 'modules' : level(z),
     wires = routes(board, graph)
   const linkId = (r: (typeof wires)[number]) => r.a.id + ':' + r.b.id
   const lit = !focus && mode !== 'modules' && wires.find((r) => linkId(r) === hot)
-  const groups =
-    mode === 'modules' ? modules(panes).map((m) => ({ ...m, x: m.x + m.w / 2, y: m.y + m.h / 2 })) : []
+  const groups = cards
+    ? panes.map((p) => ({
+        name: p.id,
+        items: [p],
+        x: p.x + p.w / 2,
+        y: p.y + (p.collapsed ? 22 : p.h / 2),
+      }))
+    : mode === 'modules'
+      ? modules(panes).map((m) => ({ ...m, x: m.x + m.w / 2, y: m.y + m.h / 2 }))
+      : []
   const overviewPaths = new Map<string, { a: Point; b: Point; color: string }>()
   for (const r of groups.length ? wires : []) {
     const source = groups.find((g) => g.items.includes(r.a)),
@@ -482,7 +496,7 @@ export function Canvas(props: Props) {
     window.addEventListener('pointerup', done)
     window.addEventListener('pointercancel', done)
   }
-  function drag(e: ReactPointerEvent, p: Pane, resize = false) {
+  function drag(e: ReactPointerEvent, p: Pane, resize = false, tap?: () => void) {
     if (focus) return
     activate(p.id)
     if (e.shiftKey && !resize) {
@@ -491,22 +505,31 @@ export function Canvas(props: Props) {
     }
     if (!selected.includes(p.id)) setSelected([])
     const snap = (n: number) => (board.snap ? Math.round(n / 16) * 16 : n)
-    track(e, (x, y) =>
-      update({
-        panes: panes.map((n) => {
-          if (resize)
-            return p.id === n.id
-              ? { ...n, w: clamp(snap(p.w + x), 315, 1800), h: clamp(snap(p.h + y), 165, 1700) }
-              : n
-          if (
-            p.id === n.id ||
-            (p.group && n.group === p.group) ||
-            (selected.includes(p.id) && selected.includes(n.id))
-          )
-            return { ...n, x: snap(n.x + x), y: snap(n.y + y) }
-          return n
-        }),
-      }),
+    let moved = false
+    track(
+      e,
+      (x, y) => {
+        if (tap && !moved && Math.hypot(x, y) * z < 7) return
+        moved = true
+        update({
+          panes: panes.map((n) => {
+            if (resize)
+              return p.id === n.id
+                ? { ...n, w: clamp(snap(p.w + x), 315, 1800), h: clamp(snap(p.h + y), 165, 1700) }
+                : n
+            if (
+              p.id === n.id ||
+              (p.group && n.group === p.group) ||
+              (selected.includes(p.id) && selected.includes(n.id))
+            )
+              return { ...n, x: snap(n.x + x), y: snap(n.y + y) }
+            return n
+          }),
+        })
+      },
+      () => {
+        if (!moved) tap?.()
+      },
     )
   }
   function port(p: Pane, at: Point, output: boolean, color: string, key: string) {
@@ -643,7 +666,7 @@ export function Canvas(props: Props) {
         if (!e.isPrimary) return
         if (
           focus ||
-          (e.target as Element).closest('.tools,.map,.port,.wire-label,.module,.pending-port')
+          (e.target as Element).closest('.tools,.map,.port,.wire-label,.module,.pending-port,.empty')
         )
           return
         if (
@@ -687,10 +710,15 @@ export function Canvas(props: Props) {
       )}
       {!panes.length && (
         <div className="empty">
-          <Folder size={28} />
-          {props.compact
-            ? 'Tap Files below to open a file'
-            : 'Open a file from Explorer or press Ctrl K'}
+          <StudioFolder />
+          <strong>{Object.keys(files).length ? 'No open views' : 'Create your first file'}</strong>
+          <div>
+            <button className="primary" onClick={props.add}>
+              <Plus size={17} />
+              New file
+            </button>
+            {!!Object.keys(files).length && <button onClick={props.browse}>Browse files</button>}
+          </div>
         </div>
       )}
       <div
@@ -774,23 +802,71 @@ export function Canvas(props: Props) {
                 <path key={key} d={curve(a, b, a.x > b.x)} stroke={color} fill="none" strokeWidth="6" />
               ))}
             </svg>
-            {groups.map((m) => (
-              <button
-                key={m.name}
-                className="module"
-                style={{ left: m.x - 205, top: m.y - 96, width: 410, height: 192 }}
-                onClick={() => {
-                  const framing = fit(m.items, w, h)
-                  update({ ...framing, zoom: Math.max(0.5, framing.zoom), autoFit: false })
-                }}
-              >
-                <Folder size={42} />
-                <span>{props.compact ? nameOf(m.name) : m.name}</span>
-                <small>
-                  {m.items.length} {m.items.length === 1 ? 'file' : 'files'}
-                </small>
-              </button>
-            ))}
+            {cards
+              ? groups.map((m) => {
+                  const p = m.items[0]
+                  const width = Math.min(p.w + 20, 472)
+                  const symbols = graph.symbols[p.path] ?? []
+                  const output = symbols.find((s) => s.output) ?? symbols[0]
+                  const detail = output
+                    ? output.name
+                    : folderOf(p.path) || props.modes[p.path] || detect(p.path, files[p.path])
+                  const visit = () => {
+                    activate(p.id)
+                    if (p.collapsed) patch(p, { collapsed: false })
+                    props.setFocus(p.id)
+                  }
+                  return (
+                    <button
+                      key={m.name}
+                      className={'module file-node' + (p.id === active ? ' chosen' : '')}
+                      style={{ left: m.x - width / 2, top: m.y - 125, width, height: 250 }}
+                      aria-label={'Edit ' + p.path}
+                      onPointerDown={(e) => {
+                        if (hand) {
+                          track(e, (x, y) => update({ center: { x: center.x - x, y: center.y - y } }))
+                          return
+                        }
+                        drag(e, p, false, visit)
+                      }}
+                      onClick={(e) => {
+                        if (!e.detail) visit()
+                      }}
+                    >
+                      <div>
+                        <Glyph path={p.path} size={61} />
+                        <span className="spacer" />
+                        {props.changed.includes(p.path) && <i />}
+                      </div>
+                      <strong>{nameOf(p.path)}</strong>
+                      <small>
+                        {output ? 'ƒ  ' : ''}
+                        {detail}
+                      </small>
+                    </button>
+                  )
+                })
+              : groups.map((m) => (
+                  <button
+                    key={m.name}
+                    className="module"
+                    style={{ left: m.x - 205, top: m.y - 96, width: 410, height: 192 }}
+                    onClick={() => {
+                      const framing = fit(m.items, w, h)
+                      update({
+                        ...framing,
+                        zoom: Math.max(props.compact ? 0.36 : 0.5, framing.zoom),
+                        autoFit: false,
+                      })
+                    }}
+                  >
+                    <Folder size={42} />
+                    <span>{props.compact ? nameOf(m.name) : m.name}</span>
+                    <small>
+                      {m.items.length} {m.items.length === 1 ? 'file' : 'files'}
+                    </small>
+                  </button>
+                ))}
           </>
         ) : (
           panes
@@ -815,7 +891,7 @@ export function Canvas(props: Props) {
             ))
         )}
       </div>
-      {!focus && (
+      {!focus && !!panes.length && (
         <>
           <div className="tools">
             <button title="Select (V)" className={!hand ? 'on' : ''} onClick={() => setHand(false)}>

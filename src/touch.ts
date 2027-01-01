@@ -19,11 +19,13 @@ export function usePhoneViewport(compact: boolean) {
     const blur = () => queueMicrotask(focus)
     resize()
     focus()
+    window.addEventListener('resize', resize)
     v?.addEventListener('resize', resize)
     v?.addEventListener('scroll', resize)
     document.addEventListener('focusin', focus)
     document.addEventListener('focusout', blur)
     return () => {
+      window.removeEventListener('resize', resize)
       v?.removeEventListener('resize', resize)
       v?.removeEventListener('scroll', resize)
       document.removeEventListener('focusin', focus)

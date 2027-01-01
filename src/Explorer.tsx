@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   ArrowUp,
+  FilePlus2,
   Box,
   ChevronDown,
   ChevronRight,
@@ -50,6 +51,7 @@ type Props = {
   open: (path: string, duplicate?: boolean) => void
   select: (i: number) => void
   manage: (i: number) => void
+  add: (folder: string) => void
   create: () => void
   reveal: number
   onLift: (path: string) => void
@@ -65,6 +67,7 @@ export function Explorer({
   open,
   select,
   manage,
+  add,
   create,
   reveal,
   onLift,
@@ -416,6 +419,9 @@ export function Explorer({
                         </button>
                       )
                     )}
+                    <button title="New file here" onClick={() => add(top)}>
+                      <FilePlus2 size={16} />
+                    </button>
                     <button title="Filter files (/)" onClick={() => setFiltering(true)}>
                       <Search size={15} />
                     </button>

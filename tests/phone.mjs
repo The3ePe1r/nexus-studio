@@ -1,3 +1,4 @@
+import { importFixture } from './import-fixture.mjs'
 import { devices } from 'playwright'
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate'
 import { readFile } from 'node:fs/promises'
@@ -27,6 +28,8 @@ export async function phoneChecks(browser, origin, watch) {
   }
   try {
     await p.goto(origin + '/ide/')
+    await importFixture(p)
+    await p.locator('.mobile-tab').nth(2).waitFor()
     await p.locator('.symbol-button').waitFor()
     await touch('Start', [300, 380])
     await touch('Move', [210, 380])
@@ -36,6 +39,11 @@ export async function phoneChecks(browser, origin, watch) {
     await btn('Switch to src/components/LoginForm.tsx').tap()
     await btn('Canvas').tap()
     const zoom = p.locator('.percent')
+    await zoom.waitFor()
+    await p.locator('.file-node').filter({ hasText: 'auth.ts' }).tap()
+    await p.locator('.pane.focus[data-pane="src/api/auth.ts"]').waitFor()
+    await btn('Switch to src/components/LoginForm.tsx').tap()
+    await btn('Canvas').tap()
     await zoom.waitFor()
     const start = parseInt(await zoom.innerText())
     await touch('Start', [155, 368])
@@ -171,14 +179,17 @@ export async function phoneChecks(browser, origin, watch) {
     await open()
     await btn('New project').tap()
     await p.getByPlaceholder('My project').fill('Blank')
+    await p.locator('.creation select').selectOption('memory')
     await btn('Create project').tap()
     await p.locator('.project-id strong').getByText('Blank').waitFor()
     await open()
     await btn('Remove Demo').tap()
     await btn('Remove').tap()
+    await btn('Remove Flight').tap()
+    await btn('Remove').tap()
     await p.locator('.saved-project').waitFor({ state: 'hidden' })
     await p.reload()
-    await p.locator('.project-id strong').getByText('orbit-web').waitFor()
+    await p.locator('.launch-map').waitFor()
     await open()
     assert.equal(await p.locator('.saved-project').count(), 0)
     console.log('✓ Cross-tab conflict, new project, removal and temporary copy privacy')

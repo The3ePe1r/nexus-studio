@@ -10,11 +10,6 @@ files:
   - LICENSE
   - README.md
   - THIRD-PARTY-NOTICES.txt
-extraResources:
-  - from: release/native-app/example
-    to: example
-    filter:
-      - '**/*'
 win:
   target: nsis
   icon: dist/branding/nexus.ico

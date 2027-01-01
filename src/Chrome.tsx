@@ -36,6 +36,41 @@ export function Glyph({ path, size = 16 }: { path: string; size?: number }) {
         {ext.toUpperCase()}
       </span>
     )
+  const palette: Record<string, string> = {
+    py: 'var(--yellow)',
+    rs: 'var(--orange)',
+    go: 'var(--cyan)',
+    vue: 'var(--accent)',
+    html: 'var(--orange)',
+    dart: 'var(--react)',
+    java: 'var(--pink)',
+    php: 'var(--purple)',
+    kt: 'var(--violet-wire)',
+    swift: 'var(--orange)',
+    rb: 'var(--red)',
+    sql: 'var(--blue)',
+    c: 'var(--blue)',
+    cpp: 'var(--blue)',
+    cs: 'var(--purple)',
+    sh: 'var(--green)',
+    yaml: 'var(--red)',
+    yml: 'var(--red)',
+    toml: 'var(--yellow)',
+  }
+  if (ext && Object.hasOwn(palette, ext))
+    return (
+      <span
+        className="lang-glyph"
+        style={{
+          width: size,
+          height: size,
+          fontSize: size * (ext.length > 3 ? 0.28 : ext.length === 3 ? 0.38 : 0.47),
+          color: palette[ext],
+        }}
+      >
+        {ext.toUpperCase()}
+      </span>
+    )
   if (ext === 'css') return <Hash color="#bb8aff" size={size + 1} strokeWidth={2.6} />
   if (ext === 'json') return <FileJson size={size} color="var(--yellow)" />
   if (ext === 'md') return <BookOpen size={size} color="var(--blue)" />

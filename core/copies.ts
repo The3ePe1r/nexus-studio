@@ -1,4 +1,5 @@
-import { accepted, limits, permitted, type Sources } from './model'
+import { checkNew } from './creation'
+import { type Sources } from './model'
 import { filePane } from './navigation'
 import type { Layout, Pane } from './workspace'
 
@@ -8,26 +9,7 @@ export function editCopy(files: Sources, layout: Layout, from: string | null, to
   if (from !== null && !Object.hasOwn(files, from)) throw Error('Unknown file.')
   if (to === null && (from === null || keys.length === 1))
     throw Error('Keep at least one file in this project.')
-  if (to !== null) {
-    const parts = to.split('/')
-    if (
-      parts.length > limits.depth ||
-      !parts.every(permitted) ||
-      !accepted(parts.at(-1)!) ||
-      parts.some((p) => p.length > 255 || /[?*"<>|]/.test(p))
-    )
-      throw Error('Choose a supported relative path, such as src/index.ts.')
-    const next = to.normalize().toLowerCase()
-    if (
-      keys.some((p) => {
-        if (p === from) return false
-        const key = p.normalize().toLowerCase()
-        return next === key || next.startsWith(key + '/') || key.startsWith(next + '/')
-      })
-    )
-      throw Error('This file or folder already exists.')
-    if (from === null && keys.length >= limits.files) throw Error('File limit reached.')
-  }
+  if (to !== null) checkNew(files, to, from)
   const result = { ...files }
   if (from !== null) delete result[from]
   if (to !== null) result[to] = from === null ? '' : files[from]

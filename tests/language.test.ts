@@ -13,7 +13,7 @@ const libs = Object.fromEntries(
   ]),
 )
 test('React sample, navigation, validation, apply, graph and undo', async () => {
-  const { files } = await (await ProjectRoot.select('example')).scan(true)
+  const { files } = await (await ProjectRoot.select('example')).scan()
   const e = new Language({ ...files }, libs)
   const source = 'src/api/auth.ts',
     target = 'src/components/Button.tsx',

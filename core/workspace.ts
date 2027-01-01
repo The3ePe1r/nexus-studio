@@ -57,6 +57,7 @@ export function fit(panes: Pane[], width: number, height: number) {
   }
 }
 export function arrange(panes: Pane[]) {
+  if (!panes.length) return []
   const n = Math.ceil(Math.sqrt(panes.length)),
     cols = Array(n).fill(0),
     rows = Array(Math.ceil(panes.length / n)).fill(0)
@@ -85,36 +86,8 @@ export function board(name: string, panes: Pane[], width: number, height: number
     snap: false,
   }
 }
-export function initial(files: Sources, width: number, height: number, sample = false): Layout {
+export function initial(files: Sources, width: number, height: number): Layout {
   const paths = Object.keys(files)
-  const standard = ['src/components/LoginForm.tsx', 'src/api/auth.ts', 'src/lib/session.ts']
-  if (standard.every((p) => paths.includes(p))) {
-    const panes = [
-      createPane(standard[0], 0, 63, 461, 449),
-      createPane(standard[1], 625, 0, 410, 283),
-      createPane(standard[2], 661, 337, 410, 240),
-    ]
-    return {
-      index: 0,
-      boards: [
-        board('Authentication', panes, width, height),
-        ...(sample
-          ? [
-              board(
-                'App shell',
-                arrange(
-                  ['src/App.tsx', 'src/components/Button.tsx', 'src/styles.css']
-                    .filter((p) => paths.includes(p))
-                    .map((p) => createPane(p)),
-                ),
-                width,
-                height,
-              ),
-            ]
-          : []),
-      ],
-    }
-  }
   const scripts = paths.filter((p) => /\.[jt]sx?$/.test(p) && !p.endsWith('.d.ts'))
   const main = scripts.find((p) => /^(App|index|main)\./.test(nameOf(p))) ?? scripts[0] ?? paths[0]
   return {

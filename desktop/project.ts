@@ -1,6 +1,7 @@
 import { constants as flags } from 'node:fs'
-import { open, realpath, readdir, lstat, rename, unlink, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, realpath, readdir, lstat, rename, unlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
+import { fileParts, projectName } from '../core/creation'
 import { randomUUID, createHash } from 'node:crypto'
 import { accepted, validText, permitted, limits, type Project, type Sources } from '../core/model'
 const fail = () => {
@@ -52,6 +53,52 @@ export class ProjectRoot {
       await Promise.all(handles.map((h) => h.close()))
     }
   }
+  static async createProject(parent: string, name: string) {
+    projectName(name)
+    const base = await ProjectRoot.select(parent)
+    // mkdir is exclusive. Never adopt an existing directory as a new project.
+    return base.within([], async (dir) => {
+      const target = path.join(dir, name)
+      await mkdir(target, { mode: 0o700 })
+      const made = await lstat(target, { bigint: true })
+      const selected = await ProjectRoot.select(path.join(base.root, name))
+      if (
+        !made.isDirectory() ||
+        made.dev !== base.device ||
+        made.ino !== selected.identity ||
+        made.dev !== selected.device
+      )
+        fail()
+      return selected
+    })
+  }
+  async createFile(key: string) {
+    const parts = fileParts(key),
+      leaf = parts.pop()!
+    if (this.allowed.size + this.busy.size >= limits.files) throw Error('File limit reached.')
+    if (this.busy.has(key) || this.allowed.has(key)) throw conflict(key)
+    this.busy.add(key)
+    try {
+      const current: string[] = []
+      for (const folder of parts) {
+        await this.within(current, async (dir) => {
+          try {
+            await mkdir(path.join(dir, folder), { mode: 0o700 })
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+          }
+        })
+        current.push(folder)
+      }
+      await this.within(parts, async (dir) => {
+        const file = await open(path.join(dir, leaf), 'wx', 0o600)
+        await file.close()
+      })
+      this.allowed.add(key)
+    } finally {
+      this.busy.delete(key)
+    }
+  }
   private async content(file: string) {
     const st = await lstat(file, { bigint: true })
     if (!st.isFile() || st.size > limits.file || st.nlink !== 1n || st.dev !== this.device) fail()
@@ -71,7 +118,7 @@ export class ProjectRoot {
       await h.close()
     }
   }
-  async scan(sample = false): Promise<Project> {
+  async scan(): Promise<Project> {
     const files: Sources = {}
     let total = 0,
       skipped = 0,
@@ -107,7 +154,6 @@ export class ProjectRoot {
     return {
       name: path.basename(this.root),
       key: createHash('sha256').update(this.root).digest('hex'),
-      sample,
       files,
       skipped,
     }

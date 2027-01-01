@@ -26,7 +26,7 @@ const staging = await mkdtemp(path.resolve('release/temp-'))
 const app = path.join(staging, 'src')
 try {
   await mkdir(app)
-  for (const f of ['dist', 'example', 'README.md', 'LICENSE'])
+  for (const f of ['dist', 'README.md', 'LICENSE'])
     await cp(f, path.join(app, f), {
       recursive: true,
       filter: (s) => !s.split(path.sep).some((p) => p.startsWith('.') || p === 'node_modules'),

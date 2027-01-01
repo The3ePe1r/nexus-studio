@@ -2,6 +2,9 @@ import { useMemo, useState, useLayoutEffect, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   FolderOpen,
+  FolderPlus,
+  FilePlus2,
+  House,
   GitBranch,
   PanelLeft,
   ChevronLeft,
@@ -68,6 +71,8 @@ import './mobile.css'
 import { smallScreen, usePhoneViewport } from './touch'
 import { PhoneHeader, FileTabs, OpenViews, Keys, Dock, PhoneStatus } from './Mobile'
 import './phone.css'
+import './projects.css'
+import { Projects, NewFile, NewProject } from './Projects'
 import { BrowserOpen, downloadCopies, FileManager } from './Portable'
 import { readModes, detect } from '../core/syntax'
 import { SyntaxPicker } from './SyntaxPicker'
@@ -81,6 +86,8 @@ type Modal =
         | 'views'
         | 'spaces'
         | 'files'
+        | 'newfile'
+        | 'newproject'
         | 'browser'
         | 'search'
         | 'settings'
@@ -100,8 +107,19 @@ type Modal =
 type Place = { id: string; line: number; col: number; pos: number }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const dims = (width: number) =>
-  [innerWidth - width, innerHeight - (matchMedia(smallScreen).matches ? 190 : 127)] as const
-function Studio({ project, replace }: { project: Project; replace: (p: Project) => void }) {
+  [
+    innerWidth - width,
+    innerHeight - (matchMedia(smallScreen).matches ? (innerHeight < 510 ? 170 : 220) : 127),
+  ] as const
+function Studio({
+  project,
+  replace,
+  home,
+}: {
+  project: Project
+  replace: (p: Project) => void
+  home: () => void
+}) {
   const pref = 'nexus.v1.' + project.key
   const cache = useRef<ViewCache>(new Map()).current
   const [lift, setLift] = useState('')
@@ -118,7 +136,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   )
   const typing = usePhoneViewport(compact)
   const copies = project.key.startsWith('copy:')
-  const persistLayout = !copies || project.remember
+  const [rememberCopy, setRememberCopy] = useState(!!project.remember)
+  const persistLayout = !copies || rememberCopy
   useEffect(() => {
     const mq = matchMedia(smallScreen)
     const changed = () => {
@@ -132,10 +151,12 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   const [dark, setDark] = useState(() => preference('theme') !== 'light')
   const [files, setFiles] = useState<Sources>(project.files),
     [saved, setSaved] = useState<Sources>(project.files)
+  const firstView = useRef<boolean | null>(null)
+  if (firstView.current === null) firstView.current = !preference(pref) && Object.keys(files).length > 1
   const [layout, setLayout] = useState<Layout>(
     () =>
       restore(preference(pref), files) ??
-      initial(files, ...dims(compact ? 0 : navigatorWidth + gutter), project.sample),
+      initial(files, ...dims(side && !compact ? navigatorWidth + gutter : 0)),
   )
   const [modal, setModal] = useState<Modal | null>(null)
   const [menu, setMenu] = useState('')
@@ -163,6 +184,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   }, [compact, focus, layout.index])
 
   const [modes, setModes] = useState(() => readModes(preference(pref + '.modes'), project.files))
+  const emptyProject = !Object.keys(files).length
   const current = panes.find((p) => p.id === active)
   const phoneActive = useRef('')
   phoneActive.current = current && !current.collapsed ? active : ''
@@ -196,8 +218,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     } catch {
       setNotice('Unable to save Explorer position.')
     }
-  }, [explorer])
-  const draft = useDraft(project, files)
+  }, [explorer, persistLayout])
+  const draft = useDraft({ ...project, remember: rememberCopy }, files)
   useEffect(() => {
     if (draft.error) setNotice(draft.error)
   }, [draft.error])
@@ -205,9 +227,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     (p) => files[p] !== saved[p],
   )
   const atRisk =
-    (changed.length > 0 ||
-      (copies && !!project.remember && !project.revision && files === project.files)) &&
+    (changed.length > 0 || (copies && rememberCopy && !project.revision && files === project.files)) &&
     !draft.protected
+  const marked = draft.protected ? [] : changed
   const paths = [...new Set(panes.map((p) => p.path))]
   const wireCount = new Set(
     graph.links
@@ -239,6 +261,45 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [sideWidth, session.autoFit, layout.index])
+  // Only frame immediate, resolved neighbours on the first analysis. Respect any
+  // navigation, edits or camera changes that happened while the worker was starting.
+  useEffect(() => {
+    if (!firstView.current || busy) return
+    firstView.current = false
+    if (
+      !current ||
+      !session.autoFit ||
+      layout.boards.length !== 1 ||
+      files !== project.files ||
+      panes.length !== 1
+    )
+      return
+    const peers = [
+      ...new Set(
+        graph.links
+          .filter(
+            (l) =>
+              l.kind === 'import' &&
+              l.from === current.path &&
+              l.to !== current.path &&
+              Object.hasOwn(files, l.to) &&
+              isScript(l.to),
+          )
+          .map((l) => l.to),
+      ),
+    ].slice(0, 2)
+    if (!peers.length) return
+    const entry = { ...current, w: 461, h: 449, x: 0, y: peers.length === 1 ? 0 : 63 }
+    const nodes = [
+      entry,
+      ...peers.map((path, i) => ({
+        ...filePane(path, files[path], { x: 625, y: i * 337 }),
+        w: 410,
+        h: i ? 240 : 283,
+      })),
+    ]
+    update({ panes: nodes, ...fit(nodes, ...dims(sideWidth)) })
+  }, [graph, busy])
   const fitView = () => update(fit(panes, ...dims(sideWidth)))
   const auto = () => {
     const p = arrange(panes)
@@ -278,11 +339,11 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       window.removeEventListener('beforeunload', flushLayout)
       flushLayout()
     }
-  }, [pref])
+  }, [pref, persistLayout])
   useLayoutEffect(() => {
     pending.current = layout
     timer.current ??= window.setTimeout(flushLayout, 180)
-  }, [layout])
+  }, [layout, persistLayout])
   useLayoutEffect(() => {
     platform.dirty(!!changed.length)
     function guard(e: BeforeUnloadEvent) {
@@ -381,15 +442,15 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     const visible =
       (Math.abs(session.center.x - p.x - p.w / 2) + p.w / 2) * zoom < width / 2 &&
       (Math.abs(session.center.y - p.y - p.h / 2) + p.h / 2) * zoom < height / 2
-    if (compact && existing) {
+    if (compact && (existing || session.autoFit)) {
       update({
         active: p.id,
-        panes: panes.map((n) => (n.id === p.id ? next : n)),
+        panes: existing ? panes.map((n) => (n.id === p.id ? next : n)) : [...panes, next],
         autoFit: session.autoFit,
       })
     }
     const layoutFit = fit([...panes, next], width, height)
-    if (!compact || !existing)
+    if (!compact || (!existing && !session.autoFit))
       update({
         active: p.id,
         panes: existing ? panes.map((n) => (n.id === p.id ? next : n)) : [...panes, next],
@@ -451,9 +512,18 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     else note('Open a file to trace its dependencies.')
   }
   function changeFiles(from: string | null, to: string | null) {
-    if (!copies) throw Error('Open a browser copy first.')
+    if (!copies && from !== null) throw Error('Only browser copies can be renamed or deleted.')
     const next = editCopy(files, layout, from, to)
     const board = next.layout.boards[next.layout.index]
+    if (to && from === null) {
+      if (!copies) setSaved((s) => ({ ...s, [to]: '' }))
+      const added = board.panes.find((p) => p.id === board.active)!
+      if (!board.autoFit || !compact) {
+        board.autoFit = false
+        board.zoom = 1
+        board.center = { x: added.x + added.w / 2, y: added.y + added.h / 2 + 30 }
+      }
+    }
     setFiles(next.files)
     setLayout(next.layout)
     setFocus(
@@ -480,6 +550,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     close()
   }
   function exportCopies() {
+    if (emptyProject) {
+      note('Create a file to export this project.')
+      return
+    }
     try {
       downloadCopies(files)
     } catch (e) {
@@ -558,12 +632,29 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       note(message(e))
     }
   }
-  async function changeProject(sample = false, force = false, direct = false) {
+  function newFile(folder = '') {
+    setModal({ type: 'newfile', path: folder })
+  }
+  async function createFile(path: string) {
+    if (!copies) await platform.createFile(project.key, path)
+    changeFiles(null, path)
+  }
+  async function changeProject(action: 'open' | 'new' | 'home' | 'folder' = 'open', force = false) {
     if (atRisk && !force) {
-      setModal({ type: 'open', index: sample ? 1 : 0 })
+      setModal({ type: 'open', path: action })
       return
     }
-    if (!window.studio && !sample && !direct) {
+    if (action === 'home') {
+      flushLayout()
+      platform.dirty(false)
+      home()
+      return
+    }
+    if (action === 'new') {
+      setModal({ type: 'newproject' })
+      return
+    }
+    if (!window.studio && action === 'open') {
       setModal({ type: 'browser' })
       return
     }
@@ -571,7 +662,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     flushLayout()
     setOpening(true)
     try {
-      const next = await platform.open(sample)
+      const next = await platform.open()
       if (next) replace(next)
     } catch (e) {
       if ((e as Error).name !== 'AbortError') note(message(e))
@@ -628,6 +719,9 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   }
   const commands: [string, string, () => void][] = [
     ...fileActions,
+    ['New file', 'Ctrl N', () => newFile()],
+    ['New project', '', () => changeProject('new')],
+    ['Project home', '', () => changeProject('home')],
     ['Open project', 'Ctrl O', () => changeProject()],
     ['Reveal active file', 'Ctrl Shift E', locate],
     ['Create connection', 'Ctrl Shift L', () => wire()],
@@ -658,6 +752,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         )
           return
         if (modal) close()
+        else if (compact && side) setSide(false)
         else if (menu) setMenu('')
         else if (focus) setFocus('')
         else (document.activeElement as HTMLElement)?.blur()
@@ -688,7 +783,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           run(undoLast)
         else if (k === 'm' && e.shiftKey && current) run(() => setModal({ type: 'syntax' }))
         else if (k === 'l' && e.shiftKey) run(() => wire())
-        else if (k === 'n' && e.shiftKey) run(() => manage())
+        else if (k === 'n') run(() => (e.shiftKey ? manage() : newFile()))
         else if (k === 'enter') run(toggleFocus)
         else if (k === 'r') run(trace)
         else if (k === 't' && e.shiftKey) run(reopen)
@@ -755,6 +850,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
     >
       {compact ? (
         <PhoneHeader
+          add={() => newFile()}
           project={project.name}
           workspace={session.name}
           spaces={() => setModal({ type: 'spaces' })}
@@ -764,10 +860,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
         />
       ) : (
         <header className="appbar">
-          <div className="brand">
+          <button className="brand" title="Project home" onClick={() => changeProject('home')}>
             <Logo />
             Nexus Studio
-          </div>
+          </button>
           <button title="Toggle sidebar (Ctrl B)" onClick={() => setSide(!side)}>
             <PanelLeft size={17} />
           </button>
@@ -790,6 +886,12 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <kbd>Ctrl K</kbd>
           </button>
           <span className="spacer" />
+          <button title="New file (Ctrl N)" onClick={() => newFile()}>
+            <FilePlus2 size={18} />
+          </button>
+          <button title="New project" onClick={() => changeProject('new')}>
+            <FolderPlus size={18} />
+          </button>
           {copies && (
             <button title="Manage files" onClick={() => setModal({ type: 'files' })}>
               <Plus size={19} />
@@ -814,10 +916,10 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       <main>
         <div className="stage">
           {compact ? (
-            focus ? (
+            !panes.length ? null : focus ? (
               <FileTabs
                 board={session}
-                changed={changed}
+                changed={marked}
                 select={tabTo}
                 closeTab={removePane}
                 show={() => setModal({ type: 'views' })}
@@ -912,7 +1014,12 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
                 <Workflow size={16} />
                 Trace
               </button>
-              <button className="auto" title="Arrange all windows" onClick={auto}>
+              <button
+                disabled={!panes.length}
+                className="auto"
+                title="Arrange all windows"
+                onClick={auto}
+              >
                 <LayoutGrid size={15} />
                 Auto layout
               </button>
@@ -960,6 +1067,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             )}
             {side && (
               <Explorer
+                add={newFile}
                 project={project.name}
                 layout={layout}
                 index={folders}
@@ -967,7 +1075,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
                 update={changeExplorer}
                 reveal={reveal}
                 onLift={setLift}
-                changed={changed}
+                changed={marked}
                 open={(p, d) => open(p, undefined, d)}
                 select={choose}
                 manage={manage}
@@ -981,6 +1089,8 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               />
             )}
             <Canvas
+              add={() => newFile()}
+              browse={locate}
               compact={compact}
               key={layout.index}
               lift={lift}
@@ -991,7 +1101,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               update={update}
               graph={graph}
               files={files}
-              changed={changed}
+              changed={marked}
               dark={dark}
               edit={edit}
               save={save}
@@ -1018,7 +1128,17 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           )}
         </div>
       </main>
-      {compact ? (
+      {compact && emptyProject ? (
+        <div className="blank-status">
+          <button onClick={() => changeProject('home')}>
+            <House size={18} />
+            Projects
+          </button>
+          <span className="spacer" />
+          <HardDrive size={16} />
+          {draft.status || (copies ? 'Temporary' : 'Local folder')}
+        </div>
+      ) : compact ? (
         <>
           <PhoneStatus
             draft={draft.status}
@@ -1030,7 +1150,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             issues={problems.length}
             diagnostics={() => setModal({ type: 'problems' })}
             copies={copies}
-            dirty={changed.length}
+            dirty={marked.length}
             save={saveAll}
             view={() => setModal({ type: 'views' })}
             pick={() => setModal({ type: 'syntax' })}
@@ -1049,6 +1169,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               side={side}
               editor={() => tabTo(active)}
               canvas={() => {
+                if (session.autoFit) fitView()
                 setFocus('')
                 setSide(false)
               }}
@@ -1069,11 +1190,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           ) : (
             <span>
               <HardDrive size={14} />
-              {copies
-                ? draft.status || 'Temporary copy'
-                : project.sample
-                  ? 'Sample project'
-                  : 'Local project'}
+              {copies ? draft.status || 'Temporary copy' : 'Local project'}
             </span>
           )}
           <b />
@@ -1083,8 +1200,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <AlertTriangle size={13} />
             {graph.links.filter((l) => l.error === 'Circular dependency' && l.kind === 'import').length}
           </button>
+          {copies && !rememberCopy && (
+            <button className="accent" onClick={() => setRememberCopy(true)}>
+              Keep on device
+            </button>
+          )}
           {copies ? (
-            <button onClick={exportCopies}>
+            <button disabled={emptyProject} onClick={exportCopies}>
               <Save size={14} />
               Export ZIP · {Object.keys(files).length} files
             </button>
@@ -1127,7 +1249,7 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
       {modal?.type === 'views' && (
         <OpenViews
           board={session}
-          changed={changed}
+          changed={marked}
           select={tabTo}
           closeTab={removePane}
           close={close}
@@ -1185,6 +1307,32 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
               {dark ? 'Light' : 'Dark'}
             </button>
           </div>
+          <div className="quick-tools">
+            <button onClick={() => changeProject('home')}>
+              <House />
+              Projects
+            </button>
+            <button onClick={() => changeProject('new')}>
+              <FolderPlus />
+              New project
+            </button>
+            <button onClick={() => newFile()}>
+              <FilePlus2 />
+              New file
+            </button>
+          </div>
+          {copies && !rememberCopy && (
+            <button
+              className="result accent"
+              onClick={() => {
+                setRememberCopy(true)
+                close()
+              }}
+            >
+              <HardDrive size={18} />
+              Keep on device
+            </button>
+          )}
           {fileActions.map(([label, , run]) => (
             <button key={label} className="result" onClick={run}>
               <Search size={17} />
@@ -1319,13 +1467,25 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           </footer>
         </Dialog>
       )}
+      {modal?.type === 'newfile' && (
+        <NewFile
+          files={files}
+          copies={copies}
+          project={project.name}
+          folder={modalPath}
+          close={close}
+          create={createFile}
+        />
+      )}
+      {modal?.type === 'newproject' && <NewProject close={close} load={replace} />}
       {modal?.type === 'files' && copies && (
         <FileManager files={files} current={current?.path} change={changeFiles} close={close} />
       )}
       {modal?.type === 'browser' && (
         <BrowserOpen
           close={close}
-          folder={() => changeProject(false, true, true)}
+          create={() => setModal({ type: 'newproject' })}
+          folder={() => changeProject('folder', true)}
           activeKey={project.key}
           load={async (pending) => {
             close()
@@ -1345,8 +1505,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
           <p className="note">Changes have not been saved. Opening another project may discard them.</p>
           <footer>
             <button onClick={close}>Cancel</button>
-            <button className="danger" onClick={() => changeProject(!!modalIndex, true)}>
-              Discard and open
+            <button
+              className="danger"
+              onClick={() =>
+                changeProject(modalPath === 'home' ? 'home' : modalPath === 'new' ? 'new' : 'open', true)
+              }
+            >
+              Discard and continue
             </button>
           </footer>
         </Dialog>
@@ -1431,10 +1596,13 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
             <input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} />
             Reduce motion
           </label>
-          <button className="result" onClick={() => changeProject(true)}>
-            Open sample project
+          <button className="result" onClick={() => changeProject('home')}>
+            Project home
           </button>
-          {platform.branch && !project.sample && (
+          <button className="result" onClick={() => changeProject('new')}>
+            New project
+          </button>
+          {platform.branch && (
             <button className="result" onClick={readBranch}>
               <GitBranch size={15} />
               Read Git branch from .git/HEAD
@@ -1470,22 +1638,25 @@ function Studio({ project, replace }: { project: Project; replace: (p: Project) 
   )
 }
 function App() {
-  const [state, set] = useState<{ project: Project; id: number }>(),
-    [error, setError] = useState('')
+  const [state, set] = useState<{ project: Project; id: number } | null>()
   const replace = (p: Project) => set({ project: p, id: Date.now() })
+  function home() {
+    try {
+      sessionStorage.removeItem('nexus.resume.v1')
+    } catch {}
+    set(null)
+  }
   useEffect(() => {
-    restoreSession()
-      .then((draft) => draft ?? platform.open(true))
-      .then((p) => p && replace(p))
-      .catch((e) => setError(message(e)))
+    restoreSession().then((draft) => (draft ? replace(draft) : set(null)))
   }, [])
-  if (!state)
+  if (state === undefined)
     return (
       <div className="loading">
         <Logo />
-        {error || 'Nexus Studio'}
+        Nexus Studio
       </div>
     )
-  return <Studio key={state.id} project={state.project} replace={replace} />
+  if (!state) return <Projects load={replace} />
+  return <Studio key={state.id} project={state.project} replace={replace} home={home} />
 }
 createRoot(document.getElementById('root')!).render(<App />)

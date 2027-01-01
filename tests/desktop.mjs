@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { _electron } from 'playwright'
 import { readFile, writeFile, mkdir, cp, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -7,6 +8,8 @@ await mkdir('.local', { recursive: true })
 const base = await mkdtemp(path.resolve('.local/run-'))
 const project = path.join(base, 'orbit-fixture')
 await cp('example', project, { recursive: true })
+const other = path.join(base, 'fixture-a')
+await cp('example', other, { recursive: true })
 const binary = process.env.NEXUS_BINARY
 const app = await _electron.launch({
   chromiumSandbox: true,
@@ -43,6 +46,75 @@ try {
   const form = 'src/components/LoginForm.tsx',
     target = 'src/components/Button.tsx'
   const original = await disk(target)
+  await page.locator('.launch-map').waitFor()
+  assert.equal(await page.locator('.cm-content').count(), 0)
+  async function pick(dir) {
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })
+    }, dir)
+  }
+  await pick(base)
+  await button('New project').click()
+  await page.getByLabel('Project name', { exact: true }).fill('Fresh')
+  await button('Create project').click()
+  await page.locator('.empty button.primary').click()
+  await page.getByLabel('File path').fill('lib/main.py')
+  await button('Create file').click()
+  const py = 'lib/main.py'
+  await pane(py).locator('.cm-content').click()
+  await page.keyboard.insertText('print(42)')
+  await page.keyboard.press('Control+s')
+  await pane(py).locator('.dirty-save').waitFor({ state: 'detached' })
+  assert.equal(await readFile(path.join(base, 'Fresh', py), 'utf8'), 'print(42)')
+  await click('New file (Ctrl N)')
+  await page.getByLabel('File path').fill(py)
+  await button('Create file').click()
+  await page.getByRole('alert').waitFor()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+n')
+  await page.getByLabel('File path').fill('app.ts')
+  await button('Create file').click()
+  await pane('app.ts').waitFor()
+  assert.equal(await readFile(path.join(base, 'Fresh/app.ts'), 'utf8'), '')
+  await click('Project home')
+  await page.locator('.launch-map').waitFor()
+  console.log(
+    '✓ Empty desktop home, native project creation, nested files, save and overwrite prevention',
+  )
+  // Load a user layout in both fixture folders, as on a second launch.
+  for (const dir of [other, project]) {
+    const pref = 'nexus.v1.' + createHash('sha256').update(dir).digest('hex')
+    await page.evaluate(
+      ({ pref, form }) => {
+        const panes = [
+          { path: form, x: 0, y: 63, w: 461, h: 449 },
+          { path: 'src/api/auth.ts', x: 625, y: 0, w: 410, h: 283 },
+          { path: 'src/lib/session.ts', x: 661, y: 337, w: 410, h: 240 },
+        ].map((p) => ({ ...p, id: crypto.randomUUID() }))
+        localStorage.setItem(
+          pref,
+          JSON.stringify({
+            index: 0,
+            boards: [
+              {
+                name: 'Authentication',
+                panes,
+                active: panes[0].id,
+                center: { x: 0, y: 0 },
+                zoom: 1,
+                autoFit: true,
+                snap: false,
+                filter: 'all',
+              },
+            ],
+          }),
+        )
+      },
+      { pref, form },
+    )
+  }
+  await pick(other)
+  await click('Open project (Ctrl O)')
   await waitGraph(2)
   await page.locator('.cm-content').first().waitFor()
   await page.mouse.move(1, 1)
@@ -117,7 +189,7 @@ try {
   await page.locator('.results .result').first().waitFor()
   await page.keyboard.press('Escape')
   console.log('✓ Semantic zoom, fit and global search')
-  console.log('✓ Launched Electron, loaded the sample and resolved two wires')
+  console.log('✓ Launched Electron, opened a fixture folder and resolved two wires')
   const auth = 'src/api/auth.ts'
   await click('Trace dependencies (Ctrl R)')
   const trace = page.getByRole('dialog', { name: 'Dependency trace' })
@@ -203,6 +275,7 @@ try {
   await pane(target).waitFor({ state: 'detached' })
   console.log('✓ Reduced motion, starred files, file drop and closed view geometry')
 
+  await pick(project)
   await click('Open project (Ctrl O)')
   await page.getByText('orbit-fixture', { exact: true }).waitFor()
   await waitGraph(2)
@@ -309,9 +382,10 @@ try {
   assert.ok(moved.y > box.y + 30)
   await tile('src/lib').click()
   await click('Dock right')
-  await click('Settings and shortcuts')
-  await button('Open sample project').click()
-  await page.getByText('Sample project', { exact: true }).waitFor()
+  await pick(other)
+  await click('Open project (Ctrl O)')
+  await page.getByText('fixture-a', { exact: true }).waitFor()
+  await pick(project)
   await waitGraph(2)
   await page.getByTitle('Unstar ' + target, { exact: true }).waitFor()
   await click('Reopen closed view (Ctrl Shift T)')

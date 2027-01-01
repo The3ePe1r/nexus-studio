@@ -1,5 +1,5 @@
 export type Sources = Record<string, string>
-export type Project = { name: string; key: string; files: Sources; skipped: number; sample: boolean }
+export type Project = { name: string; key: string; files: Sources; skipped: number }
 export const isScript = (path: string) => /\.[jt]sx?$/i.test(path)
 export const nameOf = (p: string) => p.split('/').at(-1)!
 export const folderOf = (p: string) => p.split('/').slice(0, -1).join('/')

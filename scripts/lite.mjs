@@ -43,7 +43,7 @@ export async function lite(out) {
       packages: locked,
     }),
   }
-  for (const dir of ['dist', 'example']) {
+  for (const dir of ['dist']) {
     for (const child of (await readdir(dir, { recursive: true })).sort()) {
       const path = dir + '/' + child.replaceAll('\\', '/')
       if (
@@ -51,7 +51,6 @@ export async function lite(out) {
         !(await stat(path)).isFile()
       )
         continue
-      if (dir === 'example' && !/\.(?:tsx?|css|md|json)$/.test(path)) continue
       payload[path] = await readFile(path)
     }
   }

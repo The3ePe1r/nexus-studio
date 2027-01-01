@@ -16,7 +16,7 @@ export function downloadCopies(files: Sources) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
 }
-async function importZip(file: File) {
+export async function importZip(file: File) {
   if (file.size > zipLimit) throw Error('ZIP input is limited to 16 MiB.')
   const bytes = await file.arrayBuffer()
   const worker = new Worker(new URL('./zip.worker.ts', import.meta.url), { type: 'module' })
@@ -39,17 +39,17 @@ export function BrowserOpen({
   folder,
   load,
   activeKey,
+  create,
 }: {
   close: () => void
   folder: () => void
   load: (project: Promise<LocalProject>) => void
   activeKey: string
+  create: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const zip = useRef<HTMLInputElement>(null)
   const [remember, setRemember] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
   const [recent, setRecent] = useState<Awaited<ReturnType<typeof listCopies>>>([])
   const [discard, setDiscard] = useState('')
   const [error, setError] = useState('')
@@ -74,145 +74,102 @@ export function BrowserOpen({
     </label>
   )
   return (
-    <Dialog title={creating ? 'New project' : 'Open in your browser'} close={close}>
-      {creating ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (name.trim())
-              start(
-                Promise.resolve({
-                  name: name.trim(),
-                  files: { 'src/main.ts': '' },
-                  sample: false,
-                  key: 'copy:' + crypto.randomUUID(),
-                  skipped: 0,
-                }),
-              )
-          }}
-        >
-          <label>
-            Project name
-            <input
-              autoFocus
-              maxLength={70}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="My project"
-            />
-          </label>
-          <p className="note">
-            Start with an empty src/main.ts. You can rename it or add files in Manage files.
-          </p>
-          {preference}
-          <footer>
-            <button type="button" onClick={() => setCreating(false)}>
-              Back
-            </button>
-            <button disabled={!name.trim()} className="primary">
-              Create project
-            </button>
-          </footer>
-        </form>
-      ) : (
+    <Dialog title="Open in your browser" close={close}>
+      {window.showDirectoryPicker && (
         <>
-          {window.showDirectoryPicker && (
-            <>
-              <button className="result" onClick={folder}>
-                <FolderOpen size={19} />
-                Open project folder
-              </button>
-              <p className="note">Edit in place with permission to save to this folder.</p>
-            </>
-          )}
-          <h4>Work on local copies</h4>
-          <button className="result" onClick={() => setCreating(true)}>
-            <FolderPlus size={19} />
-            New project
+          <button className="result" onClick={folder}>
+            <FolderOpen size={19} />
+            Open project folder
           </button>
-          <button className="result" onClick={() => zip.current?.click()}>
-            <FileArchive size={19} />
-            Import ZIP
-          </button>
-          <button className="result" onClick={() => browse(false)}>
-            <Files size={19} />
-            Import files
-          </button>
-          {'webkitdirectory' in HTMLInputElement.prototype && (
-            <button className="result" onClick={() => browse(true)}>
-              <FolderInput size={19} />
-              Import a folder
-            </button>
-          )}
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files?.length) start(importCopies(Array.from(e.target.files)))
-            }}
-          />
-          <input
-            ref={zip}
-            type="file"
-            accept=".zip,application/zip"
-            hidden
-            onChange={(e) => {
-              if (e.target.files?.length) start(importZip(e.target.files[0]))
-            }}
-          />
-          {preference}
-          <p className="note">
-            {remember
-              ? 'Auto-save code on this device and resume after refresh. Clearing site data removes these copies.'
-              : 'Temporary copy. Export ZIP before leaving.'}{' '}
-            Originals stay unchanged. Only supported text files are included.
-          </p>
-          {!!recent.length && <h4>On this device</h4>}
-          {recent.map((item) => (
-            <div key={item.key} className="saved-project">
-              {discard === item.key ? (
-                <>
-                  <span>Remove {item.name} from this browser?</span>
-                  <button onClick={() => setDiscard('')}>Cancel</button>
-                  <button
-                    className="error"
-                    onClick={async () => {
-                      try {
-                        await removeCopy(item)
-                        setRecent(recent.filter((r) => r.key !== item.key))
-                        setDiscard('')
-                      } catch {
-                        setError('Copy changed or unavailable. Reopen this dialog to refresh.')
-                      }
-                    }}
-                  >
-                    Remove
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className="result"
-                    disabled={activeKey === item.key}
-                    onClick={() => load(loadCopy(item.key))}
-                  >
-                    <HardDrive size={17} />
-                    <span>{item.name}</span>
-                    <small>{activeKey === item.key ? 'Open' : item.count + ' files'}</small>
-                  </button>
-                  {activeKey !== item.key && (
-                    <button aria-label={'Remove ' + item.name} onClick={() => setDiscard(item.key)}>
-                      <Trash2 size={17} />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          ))}
+          <p className="note">Edit in place with permission to save to this folder.</p>
         </>
       )}
+      <h4>Work on local copies</h4>
+      <button className="result" onClick={create}>
+        <FolderPlus size={19} />
+        New project
+      </button>
+      <button className="result" onClick={() => zip.current?.click()}>
+        <FileArchive size={19} />
+        Import ZIP
+      </button>
+      <button className="result" onClick={() => browse(false)}>
+        <Files size={19} />
+        Import files
+      </button>
+      {'webkitdirectory' in HTMLInputElement.prototype && (
+        <button className="result" onClick={() => browse(true)}>
+          <FolderInput size={19} />
+          Import a folder
+        </button>
+      )}
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) start(importCopies(Array.from(e.target.files)))
+        }}
+      />
+      <input
+        ref={zip}
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) start(importZip(e.target.files[0]))
+        }}
+      />
+      {preference}
+      <p className="note">
+        {remember
+          ? 'Auto-save code on this device and resume after refresh. Clearing site data removes these copies.'
+          : 'Temporary copy. Export ZIP before leaving.'}{' '}
+        Originals stay unchanged. Only supported text files are included.
+      </p>
+      {!!recent.length && <h4>On this device</h4>}
+      {recent.map((item) => (
+        <div key={item.key} className="saved-project">
+          {discard === item.key ? (
+            <>
+              <span>Remove {item.name} from this browser?</span>
+              <button onClick={() => setDiscard('')}>Cancel</button>
+              <button
+                className="error"
+                onClick={async () => {
+                  try {
+                    await removeCopy(item)
+                    setRecent(recent.filter((r) => r.key !== item.key))
+                    setDiscard('')
+                  } catch {
+                    setError('Copy changed or unavailable. Reopen this dialog to refresh.')
+                  }
+                }}
+              >
+                Remove
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="result"
+                disabled={activeKey === item.key}
+                onClick={() => load(loadCopy(item.key))}
+              >
+                <HardDrive size={17} />
+                <span>{item.name}</span>
+                <small>{activeKey === item.key ? 'Open' : item.count + ' files'}</small>
+              </button>
+              {activeKey !== item.key && (
+                <button aria-label={'Remove ' + item.name} onClick={() => setDiscard(item.key)}>
+                  <Trash2 size={17} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ))}
       {error && (
         <p role="alert" className="note error">
           {error}

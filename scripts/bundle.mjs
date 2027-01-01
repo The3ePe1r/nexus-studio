@@ -16,7 +16,7 @@ try {
   await cp(electron, target, { recursive: true, filter: (f) => path.basename(f) !== 'default_app.asar' })
   await rename(path.join(target, 'electron'), path.join(target, 'nexus-studio'))
   await mkdir(app, { recursive: true })
-  for (const f of ['dist', 'example', 'README.md', 'LICENSE'])
+  for (const f of ['dist', 'README.md', 'LICENSE'])
     await cp(f, path.join(app, f), {
       recursive: true,
       filter: (s) => !s.split(path.sep).some((p) => p.startsWith('.') || p === 'node_modules'),

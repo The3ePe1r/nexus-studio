@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Code2,
   FolderOpen,
+  FilePlus2,
   Layers,
   Search,
   Ellipsis,
@@ -106,6 +107,7 @@ export function OpenViews({
   )
 }
 type HeaderProps = {
+  add: () => void
   project: string
   workspace: string
   spaces: () => void
@@ -113,7 +115,7 @@ type HeaderProps = {
   open: () => void
   more: () => void
 }
-export function PhoneHeader({ project, workspace, spaces, search, open, more }: HeaderProps) {
+export function PhoneHeader({ add, project, workspace, spaces, search, open, more }: HeaderProps) {
   return (
     <header className="appbar phone-head">
       <button className="project-id" title="Switch workspace" onClick={spaces}>
@@ -125,6 +127,9 @@ export function PhoneHeader({ project, workspace, spaces, search, open, more }: 
         <ChevronDown size={15} />
       </button>
       <span className="spacer" />
+      <button className="phone-add" title="New file (Ctrl N)" aria-label="New file" onClick={add}>
+        <FilePlus2 size={20} />
+      </button>
       <button title="Search files or commands" onClick={search}>
         <Search size={20} />
       </button>

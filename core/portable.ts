@@ -35,7 +35,7 @@ export async function importCopies(list: Upload[]): Promise<Project> {
     }
   }
   if (!count) throw Error('No supported text files selected.')
-  return { files, name, skipped, key: 'copy:' + crypto.randomUUID(), sample: false }
+  return { files, name, skipped, key: 'copy:' + crypto.randomUUID() }
 }
 export function archiveCopies(files: Sources) {
   const entries: Record<string, Uint8Array> = Object.create(null)

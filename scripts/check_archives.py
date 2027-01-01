@@ -27,6 +27,7 @@ for system in ['windows','linux','macos']:
             with tarfile.open(archive,'r:gz') as bundle:
                 files={}
                 for entry in bundle:
+                    assert not entry.name.startswith(root+'/resources/app/example/'), entry.name
                     if entry.name==root+'/nexus-studio':
                         assert entry.mode & 0o111
                         data=bundle.extractfile(entry).read(64)
@@ -38,6 +39,7 @@ for system in ['windows','linux','macos']:
                 check_payload(files.__getitem__,root+'/resources/app/')
         else:
             with zipfile.ZipFile(archive) as bundle:
+                assert not any('/resources/app/example/' in name.lower() for name in bundle.namelist())
                 assert bundle.testzip() is None
                 if system=='windows':
                     with bundle.open(root+'/Nexus Studio.exe') as exe:

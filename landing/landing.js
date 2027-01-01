@@ -292,6 +292,7 @@ if (location.protocol === 'https:') {
     .then((release) => {
       if (
         !release ||
+        release.tag_name !== $('.version').textContent.trim() ||
         !Array.isArray(release.assets) ||
         !release.assets.some(
           (a) =>
